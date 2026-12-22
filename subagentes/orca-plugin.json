@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 2,
+  "id": "subagentes",
+  "name": "Subagentes",
+  "version": "0.2.0",
+  "description": "Visualizador de orquestación: cada chat abierto con los subagentes que lanza, en vivo, y un historial por proyecto. Solo lectura, sin red.",
+  "engines": { "orca": ">=1.4.246" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      { "id": "subagentes", "title": "Subagentes", "icon": "bot", "entry": "panel/index.html" }
+    ]
+  },
+  "capabilities": [{ "kind": "storage:own" }, { "kind": "workspace:read" }]
+}

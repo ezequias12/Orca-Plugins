@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Subagentes</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <p id="problem" role="status" hidden></p>
+      <section class="panel-section" aria-labelledby="project">
+        <div class="section-head">
+          <h2 id="project"></h2>
+          <span id="project-note" class="note"></span>
+        </div>
+        <div id="here" class="cards"></div>
+        <p id="quiet" class="slot" hidden></p>
+      </section>
+      <section id="elsewhere-section" class="panel-section" aria-labelledby="elsewhere-title" hidden>
+        <div class="section-head"><h2 id="elsewhere-title">Otros proyectos</h2></div>
+        <div id="elsewhere"></div>
+      </section>
+      <section id="history-section" class="panel-section" aria-labelledby="history-title" hidden>
+        <div class="section-head">
+          <h2 id="history-title">Historial</h2>
+          <div class="segmented" role="group" aria-label="Qué historial mostrar">
+            <button id="scope-current" type="button">Este proyecto</button>
+            <button id="scope-all" type="button">Todos</button>
+          </div>
+        </div>
+        <div id="filters" class="filters" role="group" aria-label="Filtrar por proveedor" hidden></div>
+        <div id="history"></div>
+        <p id="history-empty" class="slot" hidden></p>
+      </section>
+    </main>
+    <script type="module" src="panel.ts"></script>
+  </body>
+</html>
