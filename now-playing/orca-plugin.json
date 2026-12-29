@@ -1,0 +1,42 @@
+{
+  "manifestVersion": 2,
+  "id": "now-playing",
+  "name": "Centro de Control",
+  "version": "0.2.0",
+  "description": "Controlá lo que suena en Windows y monitoreá CPU, memoria, GPU, red, disco y procesos desde Orca. Sin red ni credenciales.",
+  "engines": { "orca": ">=1.4.300" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "now-playing",
+        "title": "Centro de Control",
+        "icon": "gauge",
+        "entry": "panel/index.html"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "now-playing-bar",
+        "text": "",
+        "icon": "play",
+        "alignment": "right",
+        "command": "now-playing.toggle"
+      },
+      {
+        "id": "system-bar",
+        "text": "",
+        "icon": "gauge",
+        "alignment": "right"
+      }
+    ],
+    "commands": [
+      { "id": "now-playing.toggle", "title": "Centro de Control: Play / Pausa" },
+      { "id": "now-playing.next", "title": "Centro de Control: Siguiente" },
+      { "id": "now-playing.previous", "title": "Centro de Control: Anterior" }
+    ]
+  },
+  "capabilities": [{ "kind": "storage:own" }]
+}

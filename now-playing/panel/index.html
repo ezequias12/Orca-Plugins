@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="es" data-theme="macos-dark" data-density="compact">
+  <head>
+    <meta charset="utf-8" />
+    <title>Centro de Control</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <!-- Iconos de línea coherentes (stroke 1.8, puntas redondas) -->
+      <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="5" width="14" height="14" rx="2.5" />
+        <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
+        <path d="M9 2.5v2.5M15 2.5v2.5M9 19v2.5M15 19v2.5M2.5 9H5M2.5 15H5M19 9h2.5M19 15h2.5" />
+      </symbol>
+      <symbol id="i-mem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="6" width="18" height="11" rx="2" />
+        <path d="M7 10v3M11 10v3M15 10v3M7 17v2.5M12 17v2.5M17 17v2.5" />
+      </symbol>
+      <symbol id="i-gpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="5" width="19" height="12" rx="2.5" />
+        <circle cx="9" cy="11" r="2.75" />
+        <path d="M15.5 9.5h3M15.5 12.5h3M7 17v2.5M17 17v2.5" />
+      </symbol>
+      <symbol id="i-net" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 4v16M7 4l-3.5 3.5M7 4l3.5 3.5M17 20V4M17 20l-3.5-3.5M17 20l3.5-3.5" />
+      </symbol>
+      <symbol id="i-disk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+        <path d="M3 14.5h18M7 17h.01M10.5 17h.01" />
+      </symbol>
+      <symbol id="i-procs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 7h.01M8.5 7H20M4 12h.01M8.5 12H20M4 17h.01M8.5 17H20" />
+      </symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 18l-6-6 6-6" />
+      </symbol>
+      <symbol id="i-pause-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6.5" y="5" width="3.5" height="14" rx="1" />
+        <rect x="14" y="5" width="3.5" height="14" rx="1" />
+      </symbol>
+      <symbol id="i-play-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7.5 5.5 18.5 12l-11 6.5Z" />
+      </symbol>
+      <symbol id="i-chev-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-chev-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m18 15-6-6-6 6" />
+      </symbol>
+      <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V6l11-2v12" />
+        <circle cx="6.5" cy="18" r="2.5" />
+        <circle cx="17.5" cy="16" r="2.5" />
+      </symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 4h4v4M4 19 20 4M20 16v4h-4M15 15l5 5M4 5l5 5" />
+      </symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m17 2 4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" />
+      </symbol>
+      <symbol id="i-repeat-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m17 2 4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" />
+        <path d="M12.2 15V9.5l-1.5 1.1" />
+      </symbol>
+      <!-- Glifos rellenos estilo SF Symbols para transporte -->
+      <symbol id="i-prev" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="4.5" y="5.5" width="2.4" height="13" rx="1.1" />
+        <path d="M18.6 6.2a1.1 1.1 0 0 1 1.65.95v9.7a1.1 1.1 0 0 1-1.65.95l-8.4-4.85a1.1 1.1 0 0 1 0-1.9l8.4-4.85Z" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="17.1" y="5.5" width="2.4" height="13" rx="1.1" />
+        <path d="M5.4 6.2a1.1 1.1 0 0 0-1.65.95v9.7a1.1 1.1 0 0 0 1.65.95l8.4-4.85a1.1 1.1 0 0 0 0-1.9L5.4 6.2Z" />
+      </symbol>
+      <symbol id="i-play-fill" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M7.5 5.4a1.2 1.2 0 0 1 1.8-1.04l10.2 6.6a1.2 1.2 0 0 1 0 2.08l-10.2 6.6a1.2 1.2 0 0 1-1.8-1.04V5.4Z" />
+      </symbol>
+      <symbol id="i-pause-fill" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="6.5" y="4.8" width="4" height="14.4" rx="1.4" />
+        <rect x="13.5" y="4.8" width="4" height="14.4" rx="1.4" />
+      </symbol>
+    </svg>
+
+    <div class="app" id="app">
+      <!-- Avisos breves (problemas o rechazo de control) -->
+      <div id="banner-problem" class="banner" role="status" hidden></div>
+      <div id="banner-control" class="banner subtle" role="status" hidden></div>
+
+      <!-- ZONA 1: MÚSICA -->
+      <section id="music-zone" class="music-zone" aria-label="Música">
+        <div class="music-backdrop" aria-hidden="true"></div>
+
+        <div id="music-loading" class="music-empty-row" hidden>
+          <svg class="ico mut"><use href="#i-note" /></svg>
+          <span class="mut">Buscando música…</span>
+        </div>
+
+        <div id="music-empty-compact" class="music-empty-row" hidden>
+          <svg class="ico mut"><use href="#i-note" /></svg>
+          <span class="mut">Nada sonando</span>
+          <button type="button" class="icon-btn push" data-music-toggle-size aria-label="Agrandar música" title="Agrandar música">
+            <svg class="ico"><use href="#i-chev-down" /></svg>
+          </button>
+        </div>
+
+        <!-- Música compacta: tapa chica, título, artista + app, controles a la derecha (>=340px) y progreso fino -->
+        <div id="music-compact" class="music-compact" data-status="unknown" hidden>
+          <div class="mc-cover-wrap">
+            <img id="mc-cover" class="mc-cover" alt="" hidden />
+            <div id="mc-ph" class="cover-ph"><svg class="ico"><use href="#i-note" /></svg></div>
+          </div>
+          <div class="mc-meta">
+            <div id="mc-title" class="mc-title clip"></div>
+            <div class="mc-sub">
+              <span id="mc-artist" class="mc-artist clip"></span>
+              <span id="mc-sep" class="mc-sep" aria-hidden="true">·</span>
+              <span id="mc-app-wrap" class="mc-app-wrap">
+                <span id="mc-app-dot" class="app-dot sm" aria-hidden="true"></span>
+                <span id="mc-app" class="mc-app clip"></span>
+              </span>
+            </div>
+          </div>
+          <div class="mc-transport">
+            <button type="button" class="tbtn sm" data-action="previous" aria-label="Anterior">
+              <svg><use href="#i-prev" /></svg>
+            </button>
+            <button type="button" class="tbtn play sm toggle-btn" data-action="toggle" aria-label="Pausar">
+              <svg class="ic-play"><use href="#i-play-fill" /></svg>
+              <svg class="ic-pause"><use href="#i-pause-fill" /></svg>
+            </button>
+            <button type="button" class="tbtn sm" data-action="next" aria-label="Siguiente">
+              <svg><use href="#i-next" /></svg>
+            </button>
+          </div>
+          <button type="button" class="icon-btn mc-expand" data-music-toggle-size aria-label="Agrandar música" title="Agrandar música">
+            <svg class="ico"><use href="#i-chev-down" /></svg>
+          </button>
+          <div
+            class="m-progress mc-progress"
+            role="slider"
+            tabindex="0"
+            aria-label="Posición en la pista"
+            aria-valuemin="0"
+            aria-valuemax="0"
+            aria-valuenow="0"
+            aria-valuetext="0:00"
+          >
+            <div class="m-progress-track"></div>
+            <div class="m-progress-fill"></div>
+            <div class="m-progress-thumb"></div>
+          </div>
+        </div>
+
+        <!-- Música grande: tapa grande, título/artista/app, tiempos, transporte completo, sesiones y escuchado recién -->
+        <div id="music-detail" class="music-detail" data-status="unknown" hidden>
+          <div class="md-head">
+            <span class="app-source">
+              <span id="md-app-dot" class="app-dot" aria-hidden="true"></span>
+              <span id="md-app" class="clip"></span>
+              <span class="sep-dot" aria-hidden="true">·</span>
+              <span id="md-status" class="mut"></span>
+            </span>
+            <button type="button" class="icon-btn push" data-music-toggle-size aria-label="Achicar música" title="Achicar música">
+              <svg class="ico"><use href="#i-chev-up" /></svg>
+            </button>
+          </div>
+
+          <div class="md-stage">
+            <div class="md-cover-wrap">
+              <img id="md-cover" class="md-cover" alt="" hidden />
+              <div id="md-ph" class="cover-ph big"><svg class="ico"><use href="#i-note" /></svg></div>
+            </div>
+
+            <div class="md-meta">
+              <h1 id="md-title" class="md-title clip"></h1>
+              <p id="md-sub" class="md-sub clip"></p>
+            </div>
+
+            <div class="md-seek">
+              <div
+                class="m-progress"
+                role="slider"
+                tabindex="0"
+                aria-label="Posición en la pista"
+                aria-valuemin="0"
+                aria-valuemax="0"
+                aria-valuenow="0"
+                aria-valuetext="0:00"
+              >
+                <div class="m-progress-track"></div>
+                <div class="m-progress-fill"></div>
+                <div class="m-progress-thumb"></div>
+              </div>
+              <div class="md-times num">
+                <span id="md-elapsed">0:00</span>
+                <span id="md-total">0:00</span>
+              </div>
+            </div>
+
+            <div class="md-transport">
+              <button type="button" class="tbtn sub" data-action="shuffle" aria-label="Aleatorio" hidden>
+                <svg><use href="#i-shuffle" /></svg>
+              </button>
+              <button type="button" class="tbtn" data-action="previous" aria-label="Anterior">
+                <svg><use href="#i-prev" /></svg>
+              </button>
+              <button type="button" class="tbtn play big toggle-btn" data-action="toggle" aria-label="Pausar">
+                <svg class="ic-play"><use href="#i-play-fill" /></svg>
+                <svg class="ic-pause"><use href="#i-pause-fill" /></svg>
+              </button>
+              <button type="button" class="tbtn" data-action="next" aria-label="Siguiente">
+                <svg><use href="#i-next" /></svg>
+              </button>
+              <button type="button" class="tbtn sub repeat-btn" data-action="repeat" data-repeat="none" aria-label="Repetir" hidden>
+                <svg class="ic-rep"><use href="#i-repeat" /></svg>
+                <svg class="ic-rep-1"><use href="#i-repeat-1" /></svg>
+              </button>
+            </div>
+
+            <div id="md-sessions" class="seg-group sessions-seg" role="group" aria-label="Sesión activa" hidden></div>
+          </div>
+
+          <div id="md-recent-wrap" class="recent-wrap" hidden>
+            <div class="recent-head">
+              <span class="section-label">Escuchado recién</span>
+              <span id="md-recent-count" class="recent-count num"></span>
+            </div>
+            <ul id="md-recent-list" class="recent-list" aria-label="Escuchado recién"></ul>
+          </div>
+        </div>
+
+        <!-- Sin música en modo grande -->
+        <div id="music-empty-detail" class="music-empty-detail" hidden>
+          <div class="md-head">
+            <span class="mut">Música</span>
+            <button type="button" class="icon-btn push" data-music-toggle-size aria-label="Achicar música" title="Achicar música">
+              <svg class="ico"><use href="#i-chev-up" /></svg>
+            </button>
+          </div>
+          <div class="empty-music-body">
+            <div class="empty-badge"><svg class="ico"><use href="#i-note" /></svg></div>
+            <div class="empty-title">Nada sonando</div>
+            <div class="empty-sub">Cuando reproduzcas algo en Windows, aparece acá.</div>
+          </div>
+          <div id="music-recent-empty-wrap" class="recent-wrap" hidden>
+            <div class="section-label">Escuchado recién</div>
+            <ul id="music-recent-empty-list" class="recent-list" aria-label="Escuchado recién"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ZONA 2: SISTEMA -->
+      <section id="system-zone" class="system-zone" aria-label="Monitor de sistema">
+        <div id="sys-loading" class="sys-loading mut" hidden>Leyendo recursos…</div>
+
+        <!-- Sistema detallado (grilla que llena el alto) -->
+        <div id="sys-detailed" class="sys-detailed" hidden>
+          <div id="sys-fallback-note" class="sys-fallback-note" role="status" hidden></div>
+          <div id="sys-no-cards" class="empty-inline mut" hidden>Activá al menos una tarjeta en Ajustes.</div>
+
+          <!-- CPU a todo el ancho -->
+          <article id="card-cpu" class="card card-cpu" data-open-detail="cpu" role="button" tabindex="0" aria-label="Ver detalle de CPU">
+            <div class="card-head">
+              <span class="card-title"><svg class="ico ic-cpu"><use href="#i-cpu" /></svg><span>CPU</span></span>
+              <span id="sub-cpu" class="card-sub num"></span>
+              <button type="button" class="icon-btn card-chev" data-sys-toggle-size aria-label="Achicar sistema" title="Achicar sistema">
+                <svg class="ico"><use href="#i-chev-down" /></svg>
+              </button>
+            </div>
+            <div class="card-val-row">
+              <span id="val-cpu" class="card-val num">–</span>
+              <span id="tip-cpu" class="chart-tip num" hidden></span>
+            </div>
+            <div class="chart-box cpu-chart">
+              <canvas id="cv-cpu"></canvas>
+            </div>
+            <div id="cpu-core-bars" class="core-bars" aria-hidden="true"></div>
+          </article>
+
+          <!-- Grilla 2 columnas (Memoria, GPU, Red, Disco) -->
+          <div id="sys-half-grid" class="sys-half-grid">
+            <article id="card-memory" class="card" data-open-detail="memory" role="button" tabindex="0" aria-label="Ver detalle de Memoria">
+              <div class="card-head">
+                <span class="card-title"><svg class="ico ic-mem"><use href="#i-mem" /></svg><span>Memoria</span></span>
+                <span id="pct-mem" class="card-sub num"></span>
+              </div>
+              <div class="card-val-row">
+                <span id="val-mem" class="card-val sm num">–</span>
+              </div>
+              <div class="meter"><i id="bar-mem" class="fill-mem"></i></div>
+              <div class="chart-box">
+                <canvas id="cv-mem"></canvas>
+                <span id="tip-mem" class="chart-tip overlay num" hidden></span>
+              </div>
+            </article>
+
+            <article id="card-gpu" class="card" data-open-detail="gpu" role="button" tabindex="0" aria-label="Ver detalle de GPU">
+              <div class="card-head">
+                <span class="card-title"><svg class="ico ic-gpu"><use href="#i-gpu" /></svg><span>GPU</span></span>
+                <span id="temp-gpu" class="card-sub num"></span>
+              </div>
+              <div class="card-val-row">
+                <span id="val-gpu" class="card-val num">–</span>
+              </div>
+              <div id="sub-gpu" class="card-meta num clip">VRAM –</div>
+              <div class="chart-box">
+                <canvas id="cv-gpu"></canvas>
+                <span id="tip-gpu" class="chart-tip overlay num" hidden></span>
+              </div>
+            </article>
+
+            <article id="card-network" class="card" data-open-detail="network" role="button" tabindex="0" aria-label="Ver detalle de Red">
+              <div class="card-head">
+                <span class="card-title"><svg class="ico ic-net"><use href="#i-net" /></svg><span>Red</span></span>
+              </div>
+              <div class="dual-vals num">
+                <span id="val-net-rx" class="dv-pri clip">↓ –</span>
+                <span id="val-net-tx" class="dv-sec clip">↑ –</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="cv-net"></canvas>
+                <span id="tip-net" class="chart-tip overlay num" hidden></span>
+              </div>
+            </article>
+
+            <article id="card-disk" class="card" data-open-detail="disk" role="button" tabindex="0" aria-label="Ver detalle de Disco">
+              <div class="card-head">
+                <span class="card-title"><svg class="ico ic-disk"><use href="#i-disk" /></svg><span>Disco</span></span>
+                <span id="pct-disk-space" class="card-sub num"></span>
+              </div>
+              <div id="disk-io-row" class="dual-vals num">
+                <span id="val-disk-r" class="dv-pri clip">L –</span>
+                <span id="val-disk-w" class="dv-sec clip">E –</span>
+              </div>
+              <div id="disk-space-wrap" class="disk-space">
+                <div id="val-disk-space" class="card-meta num clip">–</div>
+                <div class="meter"><i id="bar-disk-space" class="fill-disk"></i></div>
+              </div>
+              <div id="disk-chart-wrap" class="chart-box">
+                <canvas id="cv-disk"></canvas>
+                <span id="tip-disk" class="chart-tip overlay num" hidden></span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Procesos (top 5 agrupados, 24px por fila) -->
+          <article id="card-processes" class="card card-procs" data-open-detail="processes" role="button" tabindex="0" aria-label="Ver detalle de Procesos">
+            <div class="card-head">
+              <span class="card-title"><svg class="ico"><use href="#i-procs" /></svg><span>Procesos</span></span>
+              <div class="mini-seg" role="group" aria-label="Ordenar procesos">
+                <button type="button" class="mini-seg-btn on" data-proc-sort="cpu" aria-pressed="true">CPU</button>
+                <button type="button" class="mini-seg-btn" data-proc-sort="mem" aria-pressed="false">Memoria</button>
+              </div>
+            </div>
+            <div id="proc-list" class="proc-list" data-sort="cpu"></div>
+          </article>
+        </div>
+
+        <!-- Sistema compacto (fila baja o grilla 2x2 cuando música está grande) -->
+        <div id="sys-compact" class="sys-compact" hidden>
+          <div class="sc-head">
+            <span class="section-label">Sistema</span>
+            <button type="button" class="icon-btn push" data-sys-toggle-size aria-label="Agrandar sistema" title="Agrandar sistema">
+              <svg class="ico"><use href="#i-chev-up" /></svg>
+            </button>
+          </div>
+          <div class="sc-grid">
+            <button type="button" id="sc-cpu" class="sc-tile" data-open-detail="cpu">
+              <span class="sc-row"><span class="sc-lbl">CPU</span><span id="sc-val-cpu" class="sc-val num">–</span></span>
+              <span class="sc-cv"><canvas id="cv-sc-cpu"></canvas></span>
+            </button>
+            <button type="button" id="sc-mem" class="sc-tile" data-open-detail="memory">
+              <span class="sc-row"><span class="sc-lbl">RAM</span><span id="sc-val-mem" class="sc-val num">–</span></span>
+              <span class="sc-cv"><canvas id="cv-sc-mem"></canvas></span>
+            </button>
+            <button type="button" id="sc-gpu" class="sc-tile" data-open-detail="gpu">
+              <span class="sc-row"><span class="sc-lbl">GPU</span><span id="sc-val-gpu" class="sc-val num">–</span></span>
+              <span class="sc-cv"><canvas id="cv-sc-gpu"></canvas></span>
+            </button>
+            <button type="button" id="sc-net" class="sc-tile" data-open-detail="network">
+              <span class="sc-row"><span class="sc-lbl">Red</span><span id="sc-val-net" class="sc-val num clip">–</span></span>
+              <span class="sc-cv"><canvas id="cv-sc-net"></canvas></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Detalle de métrica -->
+        <div id="sys-detail-view" class="sys-detail-view" hidden>
+          <div class="detail-head">
+            <button type="button" class="back-btn" data-detail-back aria-label="Volver">
+              <svg class="ico"><use href="#i-back" /></svg>
+              <span>Volver</span>
+            </button>
+            <span id="detail-title" class="detail-title"></span>
+            <span id="detail-main-val" class="detail-val num push"></span>
+          </div>
+
+          <div id="detail-chart-box" class="card detail-chart-card">
+            <div class="chart-box detail-chart">
+              <canvas id="cv-detail"></canvas>
+              <span id="tip-detail" class="chart-tip overlay num" hidden></span>
+            </div>
+          </div>
+
+          <div id="detail-stats" class="card detail-stats"></div>
+
+          <div id="detail-cores" class="card detail-cores" hidden></div>
+
+          <div id="detail-procs-wrap" class="card detail-procs-card" hidden>
+            <div class="card-head">
+              <span class="card-title">Procesos activos</span>
+              <div id="detail-proc-sort-wrap" class="mini-seg" role="group" aria-label="Ordenar procesos">
+                <button type="button" class="mini-seg-btn on" data-proc-sort="cpu" aria-pressed="true">CPU</button>
+                <button type="button" class="mini-seg-btn" data-proc-sort="mem" aria-pressed="false">Memoria</button>
+              </div>
+            </div>
+            <div id="detail-proc-list" class="proc-list detail"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Estado vacío cuando se ocultan música y sistema -->
+      <section id="empty-all" class="empty-all" hidden>
+        <div class="empty-title">Todo oculto en el panel</div>
+        <div class="empty-sub">Podés volver a activar Música o Sistema cuando quieras.</div>
+        <button type="button" id="btn-empty-settings" class="primary-btn">Abrir ajustes</button>
+      </section>
+
+      <!-- ZONA 3: PIE FIJO (~36px) -->
+      <footer id="footer" class="footer">
+        <div id="health-pill" class="health" data-level="tranquilo">
+          <span class="health-dot" aria-hidden="true"></span>
+          <span id="health-label" class="health-label">Tranquilo</span>
+        </div>
+        <div class="footer-actions">
+          <button type="button" id="btn-pause" class="icon-btn" aria-label="Pausar monitor" title="Pausar monitor">
+            <svg class="ico ic-p"><use href="#i-pause-line" /></svg>
+            <svg class="ico ic-r"><use href="#i-play-line" /></svg>
+          </button>
+          <button type="button" id="btn-settings" class="icon-btn" aria-label="Abrir ajustes" title="Ajustes">
+            <svg class="ico"><use href="#i-gear" /></svg>
+          </button>
+        </div>
+      </footer>
+
+      <!-- HOJA DE AJUSTES -->
+      <section id="settings-sheet" class="settings-sheet" aria-label="Ajustes" hidden>
+        <div class="settings-head">
+          <button type="button" class="back-btn" data-settings-close aria-label="Volver">
+            <svg class="ico"><use href="#i-back" /></svg>
+            <span>Volver</span>
+          </button>
+          <span class="settings-title">Ajustes</span>
+        </div>
+
+        <div class="settings-body">
+          <!-- Grupo 1: Apariencia -->
+          <div class="set-group">
+            <div class="set-group-title">Apariencia</div>
+            <div class="set-card">
+              <div class="set-block">
+                <div class="set-lbl">Tema</div>
+                <div class="theme-grid" role="group" aria-label="Seleccionar tema">
+                  <button type="button" class="theme-opt" data-pick-theme="macos-dark" aria-pressed="true">
+                    <span class="theme-prev pv-macos-dark" aria-hidden="true">
+                      <span class="pv-top"></span>
+                      <span class="pv-cards"><i></i><i></i></span>
+                    </span>
+                    <span class="theme-name">macOS Oscuro</span>
+                  </button>
+                  <button type="button" class="theme-opt" data-pick-theme="macos-light" aria-pressed="false">
+                    <span class="theme-prev pv-macos-light" aria-hidden="true">
+                      <span class="pv-top"></span>
+                      <span class="pv-cards"><i></i><i></i></span>
+                    </span>
+                    <span class="theme-name">macOS Claro</span>
+                  </button>
+                  <button type="button" class="theme-opt" data-pick-theme="vercel" aria-pressed="false">
+                    <span class="theme-prev pv-vercel" aria-hidden="true">
+                      <span class="pv-top"></span>
+                      <span class="pv-cards"><i></i><i></i></span>
+                    </span>
+                    <span class="theme-name">Vercel</span>
+                  </button>
+                  <button type="button" class="theme-opt" data-pick-theme="opencode" aria-pressed="false">
+                    <span class="theme-prev pv-opencode" aria-hidden="true">
+                      <span class="pv-top"></span>
+                      <span class="pv-cards"><i></i><i></i></span>
+                    </span>
+                    <span class="theme-name">OpenCode</span>
+                  </button>
+                  <button type="button" class="theme-opt theme-opt-wide" data-pick-theme="orca" aria-pressed="false">
+                    <span class="theme-prev pv-orca" aria-hidden="true">
+                      <span class="pv-top"></span>
+                      <span class="pv-cards"><i></i><i></i></span>
+                    </span>
+                    <span class="theme-name">Orca <span class="theme-note">automático</span></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="set-row">
+                <span class="set-lbl">Estilo de gráfico</span>
+                <div class="seg-group" role="group" aria-label="Estilo de gráfico">
+                  <button type="button" class="seg-btn" data-seg="graphStyle" data-val="area">Área</button>
+                  <button type="button" class="seg-btn" data-seg="graphStyle" data-val="line">Línea</button>
+                  <button type="button" class="seg-btn" data-seg="graphStyle" data-val="bars">Barras</button>
+                </div>
+              </div>
+
+              <div class="set-row">
+                <span class="set-lbl">Color de gráficos</span>
+                <div class="seg-group" role="group" aria-label="Color de gráficos">
+                  <button type="button" class="seg-btn" data-seg="graphColor" data-val="metric">Métrica</button>
+                  <button type="button" class="seg-btn" data-seg="graphColor" data-val="accent">Acento</button>
+                  <button type="button" class="seg-btn" data-seg="graphColor" data-val="usage">Uso</button>
+                </div>
+              </div>
+
+              <div class="set-row">
+                <span class="set-lbl">Densidad</span>
+                <div class="seg-group" role="group" aria-label="Densidad">
+                  <button type="button" class="seg-btn" data-seg="density" data-val="compact">Compacta</button>
+                  <button type="button" class="seg-btn" data-seg="density" data-val="comfortable">Cómoda</button>
+                </div>
+              </div>
+
+              <label class="set-row switch-item">
+                <span class="set-lbl">Fondo con la tapa</span>
+                <input id="set-cover-backdrop" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Grupo 2: Música -->
+          <div class="set-group">
+            <div class="set-group-title">Música</div>
+            <div class="set-card">
+              <label class="set-row switch-item">
+                <span class="set-lbl">Mostrar en el panel</span>
+                <input id="set-music-panel" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Grupo 3: Sistema -->
+          <div class="set-group">
+            <div class="set-group-title">Sistema</div>
+            <div class="set-card">
+              <label class="set-row switch-item">
+                <span class="set-lbl">Mostrar en el panel</span>
+                <input id="set-sys-panel" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="set-row" data-dep="sys-panel">
+                <span class="set-lbl">Actualizar cada</span>
+                <div class="seg-group" role="group" aria-label="Intervalo de actualización">
+                  <button type="button" class="seg-btn" data-seg="intervalSec" data-val="1">1 s</button>
+                  <button type="button" class="seg-btn" data-seg="intervalSec" data-val="2">2 s</button>
+                  <button type="button" class="seg-btn" data-seg="intervalSec" data-val="5">5 s</button>
+                </div>
+              </div>
+              <label class="set-row switch-item" data-dep="sys-panel">
+                <span class="set-lbl">CPU</span>
+                <input id="set-card-cpu" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-panel">
+                <span class="set-lbl">Memoria</span>
+                <input id="set-card-mem" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-panel">
+                <span class="set-lbl">GPU</span>
+                <input id="set-card-gpu" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-panel">
+                <span class="set-lbl">Red</span>
+                <input id="set-card-net" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-panel">
+                <span class="set-lbl">Disco</span>
+                <input id="set-card-disk" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-panel">
+                <span class="set-lbl">Procesos</span>
+                <input id="set-card-procs" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Grupo 4: Barra de estado -->
+          <div class="set-group">
+            <div class="set-group-title">Barra de estado</div>
+            <div class="set-card">
+              <label class="set-row switch-item">
+                <span class="set-lbl">Música en la barra</span>
+                <input id="set-music-bar" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="set-row" data-dep="music-bar">
+                <span class="set-lbl">Texto de música</span>
+                <div class="seg-group" role="group" aria-label="Formato de música en la barra">
+                  <button type="button" class="seg-btn" data-seg="musicBarFormat" data-val="title-artist">Título y artista</button>
+                  <button type="button" class="seg-btn" data-seg="musicBarFormat" data-val="title">Solo título</button>
+                </div>
+              </div>
+              <label class="set-row switch-item">
+                <span class="set-lbl">Sistema en la barra</span>
+                <input id="set-sys-bar" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-bar">
+                <span class="set-lbl">Incluir CPU</span>
+                <input id="set-bar-cpu" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-bar">
+                <span class="set-lbl">Incluir RAM</span>
+                <input id="set-bar-ram" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-bar">
+                <span class="set-lbl">Incluir GPU</span>
+                <input id="set-bar-gpu" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="set-row switch-item" data-dep="sys-bar">
+                <span class="set-lbl">Incluir Red</span>
+                <input id="set-bar-net" type="checkbox" />
+                <span class="switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="set-footer">
+            <button type="button" class="reset-btn" data-settings-reset>Restablecer valores</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="panel.ts"></script>
+  </body>
+</html>
