@@ -125,8 +125,11 @@ export function snapshotRevision(snapshot: NowPlayingSnapshot): string {
       session.capabilities.canSeek ? 1 : 0,
       session.capabilities.canShuffle ? 1 : 0,
       session.capabilities.canRepeat ? 1 : 0,
+      session.capabilities.canVolume ? 1 : 0,
       session.shuffleActive ?? null,
       session.repeatMode ?? null,
+      session.volume ?? null,
+      session.muted ?? null,
       session.thumbnail ? `${session.thumbnail.length}:${session.thumbnail.slice(0, 24)}` : ''
     ])
   }

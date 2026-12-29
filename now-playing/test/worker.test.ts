@@ -60,6 +60,17 @@ test('parseControl recorta la posición a cero y valida acciones incluidas shuff
   assert.deepEqual(parseControl({ action: 'shuffle', shuffle: true }), { action: 'shuffle', shuffle: true })
   assert.deepEqual(parseControl({ action: 'repeat', repeatMode: 'track' }), { action: 'repeat', repeatMode: 'track' })
   assert.deepEqual(parseControl({ action: 'repeat', repeatMode: 'invalido' }), { action: 'repeat' })
+  assert.deepEqual(parseControl({ action: 'volume', volume: 0.43 }), { action: 'volume', volume: 0.43 })
+  assert.deepEqual(parseControl({ action: 'volume', volume: 2, sessionId: 's1' }), {
+    action: 'volume',
+    sessionId: 's1',
+    volume: 1
+  })
+  assert.deepEqual(parseControl({ action: 'volume', volume: -1 }), { action: 'volume', volume: 0 })
+  assert.deepEqual(parseControl({ action: 'volume', volume: '0.5' }), { action: 'volume' })
+  assert.deepEqual(parseControl({ action: 'volume', volume: Number.NaN }), { action: 'volume' })
+  assert.deepEqual(parseControl({ action: 'mute', muted: true }), { action: 'mute', muted: true })
+  assert.deepEqual(parseControl({ action: 'mute', muted: 'si' }), { action: 'mute' })
   assert.deepEqual(parseControl({ action: 'bogus' }), { action: 'toggle' })
   assert.deepEqual(parseControl(null), { action: 'toggle' })
   assert.deepEqual(parseControl({ action: 'next', sessionId: '' }), { action: 'next' })

@@ -176,10 +176,13 @@ export function demoSnapshot(options: { empty?: boolean; thumbnail?: string | nu
       canPrevious: true,
       canSeek: true,
       canShuffle: true,
-      canRepeat: true
+      canRepeat: true,
+      canVolume: true
     },
     shuffleActive: true,
     repeatMode: 'list',
+    volume: 0.7,
+    muted: false,
     thumbnail: options.thumbnail ?? null
   }
   const chrome: MediaSession = {
@@ -198,10 +201,13 @@ export function demoSnapshot(options: { empty?: boolean; thumbnail?: string | nu
       canPrevious: false,
       canSeek: true,
       canShuffle: false,
-      canRepeat: false
+      canRepeat: false,
+      canVolume: true
     },
     shuffleActive: null,
     repeatMode: null,
+    volume: 0.35,
+    muted: false,
     thumbnail: null
   }
   return {

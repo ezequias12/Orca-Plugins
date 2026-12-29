@@ -14,14 +14,22 @@ independientes en la barra de estado. Sin red, sin credenciales y sin dependenci
 
 ## Qué trae
 
-- **Tamaños que se compensan.** Música y sistema tienen modo compacto y detallado: agrandar uno
-  achica el otro al instante. Por defecto muestra música compacta arriba (tapa, título, artista +
-  app y controles a la derecha cuando el ancho lo permite) y monitor completo abajo. En música
-  grande la tapa crece y el monitor compacto adapta la altura de sus gráficos al espacio disponible.
+- **Tamaños a gusto.** Un divisor entre música y monitor reparte el alto: se arrastra (o se mueve
+  con flechas, Inicio y Fin) y cada sección se acomoda al espacio que le toca. La música pasa de fila
+  compacta a tapa lateral y a tapa grande; el monitor, de tarjetas completas a mosaicos. Doble clic
+  restablece el reparto. La posición se guarda al soltar.
 - **Música (SMTC).** Funciona con Spotify, YouTube Music, Chrome, Edge, Brave, Firefox, VLC, Apple
   Music y cualquier app compatible con SMTC en Windows. En modo grande suma tapa amplia, tiempos,
   aleatorio y repetir (si la app los habilita), selector de sesión y la lista informativa
   «Escuchado recién» (hasta 10 pistas vistas en esta sesión, solo en memoria).
+- **Volumen por app.** En modo compacto es un ícono junto a los controles que silencia al hacer clic
+  con un slider corto al lado (en paneles angostos aparece al pasar el mouse o enfocarlo con teclado);
+  en modo grande acompaña a los controles. La rueda del mouse sobre el control ajusta ±5%. Se lee y aplica sobre el **mezclador de volumen de Windows**
+  (Core Audio: `IAudioSessionManager2` / `ISimpleAudioVolume`). El control aparece solo cuando la app
+  tiene sesión de audio en el dispositivo de salida predeterminado; con el respaldo PowerShell se
+  oculta. Se arrastra con el mouse (pasos de 1%), con teclado (flechas ±5%, Re Pág/Av Pág ±10%,
+  Inicio 0%, Fin 100%) y el botón de silencio recuerda el último volumen distinto de cero para
+  restaurarlo. Subir el volumen quita el silencio automáticamente.
 - **Monitor de recursos.** CPU total y barras por núcleo a todo el ancho (legibles también en CPUs
   híbridas o de 12–32 núcleos), memoria, GPU (NVIDIA vía `nvml.dll`, o vía genérica WDDM por
   `DXGI` + `D3DKMTQueryStatistics` + `PDH` en inglés para Qualcomm Adreno, Intel y AMD; en GPU
@@ -60,9 +68,12 @@ compilar ni instalar paquetes.
   de versiones viejas propias.
 - **Respaldo PowerShell útil y recuperación automática.** Si `csc.exe` no está disponible o falla de
   forma transitoria, `src/sources/smtc-bridge.ps1` mantiene operativos SMTC, red, disco E/S,
-  procesos y GPU (avisando en el panel qué sensor falta, como la temperatura de GPU). Ante fallos
+  procesos y GPU (avisando en el panel qué sensor falta, como la temperatura de GPU); el volumen
+  por app queda oculto porque esa API de Core Audio solo vive en el helper nativo. Ante fallos
   transitorios el puente reintenta compilar con espera acotada y vuelve al helper nativo sin
-  reiniciar Orca; una cancelación durante compilación no cuenta como fallo.
+  reiniciar Orca; una cancelación durante compilación no cuenta como fallo. El helper asocia cada
+  sesión SMTC con su sesión de audio por ruta de ejecutable, familia de paquete MSIX o nombre de
+  proceso, y aplica los cambios a todas las sesiones coincidentes.
 - **CPU, memoria y espacio de disco** se leen directo en Node (`os` y `fs.promises.statfs` cada
   30 s). Si solo está encendida la barra de estado con CPU/RAM, el helper no se levanta.
 - **Diagnóstico.** Emite una línea en `orca plugin logs local.now-playing` con la arquitectura real
@@ -118,13 +129,17 @@ en `windows-latest` y `windows-11-arm`.
   de forma estándar sin privilegios elevados.
 - «Escuchado recién» guarda únicamente las pistas vistas en la sesión actual de Orca: SMTC no
   expone la cola ni la biblioteca de las apps.
+- El volumen por app es un multiplicador del mezclador de Windows sobre el volumen interno de la
+  app: el control de la app (por ejemplo, el deslizador propio de Spotify) no se mueve y Windows
+  recuerda el nivel por aplicación. Aplica al dispositivo de salida predeterminado y requiere el
+  helper nativo C# (con PowerShell la barra no se muestra). El micrófono no se controla.
 
 ## Desarrollo
 
 `src/core` y `src/system/metrics.ts` son lógica pura; `src/sources/windows-helper-compiler.ts`
 maneja arquitectura, candidatos y caché atómica; `src/sources` habla con Windows; `src/feed.ts` y
 `src/system/feed.ts` manejan cada canal; `panel/` divide vista de música, sistema, gráficos y
-ajustes. `?demo=1` (con `&theme=`, `&focus=`, `&detail=`, `&view=settings`, `&gpu=off|integrated`,
+ajustes. `?demo=1` (con `&theme=`, `&focus=`, `&split=0.4`, `&detail=`, `&view=settings`, `&gpu=off|integrated`,
 `&cores=16`, `&music=empty`, `&system=off`) abre el panel con datos de ejemplo.
 
 ```sh

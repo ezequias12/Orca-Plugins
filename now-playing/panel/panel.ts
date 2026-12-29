@@ -4,10 +4,11 @@ import type { ControlAction, NowPlayingSnapshot, RepeatMode, WatchOutput } from 
 import {
   defaultPrefs,
   mergePrefs,
-  resolvePanelModes,
   type ControlCenterPrefs,
+  type LayoutPrefs,
   type PartialControlCenterPrefs
 } from '../src/core/prefs.ts'
+import { layoutFromDrag, MUSIC_DETAIL_MIN, resolveZones, splitForCompactSystem, type ZoneLayout } from '../src/core/layout.ts'
 import type { SystemSnapshot, SystemWatchOutput } from '../src/system/model.ts'
 import { MusicView } from './music.ts'
 import { SettingsView } from './settings.ts'
@@ -41,6 +42,11 @@ let musicLoopActive = false
 let systemLoopActive = false
 let controlBannerTimer: ReturnType<typeof setTimeout> | undefined
 let visibilityWaiters: Array<() => void> = []
+/** Alto útil para las dos zonas, mantenido por ResizeObserver para no forzar layout en cada tick. */
+let zonesHeight = 0
+/** Reparto en vivo mientras se arrastra; se guarda en preferencias recién al soltar. */
+let dragLayout: LayoutPrefs | null = null
+let zoneLayout: ZoneLayout = { musicMode: 'hidden', systemMode: 'hidden', musicPx: null }
 
 function waitVisible(): Promise<void> {
   if (!document.hidden) return Promise.resolve()
@@ -67,7 +73,7 @@ const musicView = new MusicView(byId('music-zone'), {
   onControl: (action, extra) => void sendControl(action, extra),
   onSelectSession: (sessionId) => void selectSession(sessionId),
   onToggleExpand: () => {
-    const nextFocus = prefs.layout.focus === 'music' ? 'system' : 'music'
+    const nextFocus = zoneLayout.musicMode === 'detailed' ? 'system' : 'music'
     if (nextFocus === 'music') systemView.openDetail(null)
     void updatePrefs({ layout: { focus: nextFocus } })
   }
@@ -75,8 +81,12 @@ const musicView = new MusicView(byId('music-zone'), {
 
 const systemView = new SystemView(byId('system-zone'), {
   onToggleExpand: () => {
-    const nextFocus = prefs.layout.focus === 'system' ? 'music' : 'system'
-    void updatePrefs({ layout: { focus: nextFocus } })
+    void updatePrefs({
+      layout:
+        zoneLayout.systemMode === 'compact'
+          ? { focus: 'system' }
+          : { focus: 'music', split: splitForCompactSystem(zonesHeight, prefs.layout.split) }
+    })
   },
   onDetailChange: () => {
     renderAll()
@@ -132,24 +142,52 @@ function renderFooter(): void {
   }
 }
 
+function computeZones(): ZoneLayout {
+  return resolveZones(
+    dragLayout ? { ...prefs, layout: dragLayout } : prefs,
+    zonesHeight,
+    Boolean(systemView.activeDetail)
+  )
+}
+
+/** Aplica solo el reparto; vuelve a renderizar las vistas únicamente si alguna cambia de modo. */
+function applyLayout(): void {
+  const next = computeZones()
+  if (next.musicMode !== zoneLayout.musicMode || next.systemMode !== zoneLayout.systemMode) {
+    renderAll()
+    return
+  }
+  zoneLayout = next
+  paintLayout()
+}
+
+function paintLayout(): void {
+  const { musicPx } = zoneLayout
+  const height = musicPx === null ? '' : `${musicPx}px`
+  const zone = byId('music-zone')
+  if (zone.style.height !== height) zone.style.height = height
+  const pct = musicPx === null || zonesHeight <= 0 ? 0 : Math.round((musicPx / zonesHeight) * 100)
+  byId('splitter').setAttribute('aria-valuenow', String(pct))
+}
+
 function renderAll(): void {
   applyThemeAndDensity()
   renderBanner()
   renderFooter()
   settingsView.setPrefs(prefs)
 
-  const hasDetail = Boolean(systemView.activeDetail)
-  const { musicMode, systemMode } = resolvePanelModes(prefs, hasDetail)
+  if (zonesHeight <= 0) zonesHeight = byId('zones').clientHeight
+  zoneLayout = computeZones()
+  const { musicMode, systemMode } = zoneLayout
   const bothVisible = prefs.music.showInPanel && prefs.system.showInPanel
   const emptyAll = musicMode === 'hidden' && systemMode === 'hidden'
 
   byId('empty-all').hidden = !emptyAll || settingsView.isOpen
 
-  if (settingsView.isOpen) {
-    byId('music-zone').hidden = true
-    byId('system-zone').hidden = true
-    return
-  }
+  byId('zones').hidden = emptyAll || settingsView.isOpen
+  byId('splitter').hidden = !bothVisible
+  if (settingsView.isOpen) return
+  paintLayout()
 
   musicView.setState({
     snapshot: musicSnap,
@@ -168,7 +206,7 @@ function renderAll(): void {
 
 async function sendControl(
   action: ControlAction,
-  extra: { positionSec?: number; shuffle?: boolean; repeatMode?: RepeatMode } = {}
+  extra: { positionSec?: number; shuffle?: boolean; repeatMode?: RepeatMode; volume?: number; muted?: boolean } = {}
 ): Promise<void> {
   const active = musicView.activeSession
   if (!active) return
@@ -182,6 +220,11 @@ async function sendControl(
       if (action === 'seek' && typeof extra.positionSec === 'number') {
         return { ...s, timeline: { ...s.timeline, positionSec: extra.positionSec, lastUpdatedMs: Date.now() } }
       }
+      if (action === 'volume' && typeof extra.volume === 'number' && Number.isFinite(extra.volume)) {
+        const volume = Math.min(1, Math.max(0, extra.volume))
+        return { ...s, volume, muted: volume > 0 ? false : s.muted === true }
+      }
+      if (action === 'mute' && typeof extra.muted === 'boolean') return { ...s, muted: extra.muted }
       return s
     })
     musicSnap = { ...musicSnap, sessions: nextSessions }
@@ -193,6 +236,8 @@ async function sendControl(
   if (extra.positionSec !== undefined) input.positionSec = Math.max(0, extra.positionSec)
   if (extra.shuffle !== undefined) input.shuffle = extra.shuffle
   if (extra.repeatMode !== undefined) input.repeatMode = extra.repeatMode
+  if (extra.volume !== undefined && Number.isFinite(extra.volume)) input.volume = Math.min(1, Math.max(0, extra.volume))
+  if (extra.muted !== undefined) input.muted = extra.muted
   try {
     const answer = (await orca.plugin.request('control', input, { timeoutMs: 10_000 })) as {
       ok?: unknown
@@ -283,6 +328,74 @@ async function toggleSystemPause(): Promise<void> {
   }
 }
 
+// Divisor entre música y sistema ----------------------------------------------------------------
+
+function bindSplitter(): void {
+  const splitter = byId('splitter')
+  const zone = byId('music-zone')
+  let grabOffset = 0
+  let pointerY = 0
+  let frame = 0
+
+  const applyDrag = (): void => {
+    frame = 0
+    if (!dragLayout) return
+    dragLayout = layoutFromDrag(pointerY - grabOffset, zonesHeight, dragLayout)
+    applyLayout()
+  }
+  const finish = (): void => {
+    if (!dragLayout) return
+    if (frame) {
+      cancelAnimationFrame(frame)
+      applyDrag()
+    }
+    const layout = dragLayout
+    dragLayout = null
+    splitter.classList.remove('dragging')
+    systemView.setResizing(false)
+    if (layout.focus !== prefs.layout.focus || layout.split !== prefs.layout.split) void updatePrefs({ layout })
+  }
+
+  splitter.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    grabOffset = event.clientY - zone.getBoundingClientRect().height
+    pointerY = event.clientY
+    dragLayout = { ...prefs.layout }
+    splitter.setPointerCapture(event.pointerId)
+    splitter.classList.add('dragging')
+    systemView.setResizing(true)
+  })
+  splitter.addEventListener('pointermove', (event) => {
+    if (!dragLayout || event.clientY === pointerY) return
+    pointerY = event.clientY
+    if (!frame) frame = requestAnimationFrame(applyDrag)
+  })
+  splitter.addEventListener('pointerup', finish)
+  splitter.addEventListener('lostpointercapture', finish)
+  splitter.addEventListener('dblclick', () => {
+    void updatePrefs({ layout: { focus: 'music', split: defaultPrefs().layout.split } })
+  })
+  splitter.addEventListener('keydown', (event) => {
+    const current = zoneLayout.musicPx ?? 0
+    let desired: number
+    if (event.key === 'ArrowDown') desired = zoneLayout.musicPx === null ? MUSIC_DETAIL_MIN : current + 32
+    else if (event.key === 'ArrowUp') desired = current <= MUSIC_DETAIL_MIN ? 0 : Math.max(MUSIC_DETAIL_MIN, current - 32)
+    else if (event.key === 'Home') desired = 0
+    else if (event.key === 'End') desired = zonesHeight
+    else return
+    event.preventDefault()
+    void updatePrefs({ layout: layoutFromDrag(desired, zonesHeight, prefs.layout) })
+  })
+
+  new ResizeObserver((entries) => {
+    const height = Math.round(entries[0]!.contentRect.height)
+    if (height <= 0 || height === zonesHeight) return
+    zonesHeight = height
+    applyLayout()
+  }).observe(byId('zones'))
+}
+bindSplitter()
+
 // Botones del pie y vacío
 byId('btn-settings').addEventListener('click', () => {
   settingsView.setOpen(true)
@@ -316,7 +429,7 @@ document.addEventListener('keydown', (event) => {
   if (
     target &&
     typeof target.closest === 'function' &&
-    target.closest('input, textarea, select, button, [contenteditable="true"], .m-progress, [role="button"]')
+    target.closest('input, textarea, select, button, [contenteditable="true"], .m-progress, .vol-slider, [role="button"], [role="separator"]')
   ) {
     return
   }
@@ -476,6 +589,7 @@ async function boot(): Promise<void> {
     prefs = demoPrefs()
     const themeParam = params.get('theme')
     const focusParam = params.get('focus')
+    const splitParam = Number(params.get('split'))
     const graphParam = params.get('graph')
     const gcolorParam = params.get('gcolor')
     const densityParam = params.get('density')
@@ -489,6 +603,7 @@ async function boot(): Promise<void> {
     }
     if (focusParam === 'music' || focusParam === 'system') {
       patch.layout = { focus: focusParam }
+      if (splitParam > 0) patch.layout.split = splitParam
     }
     if (params.get('music') === 'off') patch.music = { showInPanel: false }
     if (params.get('system') === 'off') patch.system = { showInPanel: false }

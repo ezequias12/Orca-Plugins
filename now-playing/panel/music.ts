@@ -7,9 +7,27 @@ import { activeOf, formatClock, formatRecentAgo, progressRatio, secondaryLine, S
 const THUMBNAIL_RE = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i
 const UNSUPPORTED_RE = /Windows \(SMTC\)/
 const SEEK_KEY_THROTTLE_MS = 200
+const VOLUME_SEND_THROTTLE_MS = 80
+const VOLUME_PENDING_MS = 1500
+const VOLUME_MATCH_EPSILON = 0.010001
+const VOLUME_SILENT_MAX = 0.005
+const VOLUME_STEP_SMALL = 0.05
+const VOLUME_STEP_LARGE = 0.1
+const VOLUME_DEFAULT_RESTORE = 0.5
+
+type VolumePending = { volume: number; muted: boolean; expiresAt: number }
+type VolumeQueuedSend = { sessionId: string; volume: number }
+
+function quantizeVolume(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(1, Math.max(0, Math.round(value * 100) / 100))
+}
 
 export type MusicCallbacks = {
-  onControl: (action: ControlAction, extra?: { positionSec?: number; shuffle?: boolean; repeatMode?: RepeatMode }) => void
+  onControl: (
+    action: ControlAction,
+    extra?: { positionSec?: number; shuffle?: boolean; repeatMode?: RepeatMode; volume?: number; muted?: boolean }
+  ) => void
   onSelectSession: (sessionId: string) => void
   onToggleExpand: () => void
 }
@@ -31,6 +49,15 @@ export class MusicView {
   private queuedKeySeekPos: number | null = null
   private trackKey = ''
   private backdropSrc = ''
+  private volumeDragging = false
+  private volActiveSlider: HTMLElement | null = null
+  private volPending: VolumePending | null = null
+  private volPendingId: string | null = null
+  private volPendingTimer: ReturnType<typeof setTimeout> | undefined
+  private volSendTimer: ReturnType<typeof setTimeout> | undefined
+  private volLastSendAt = 0
+  private volQueued: VolumeQueuedSend | null = null
+  private readonly lastNonZero = new Map<string, number>()
 
   constructor(root: HTMLElement, cb: MusicCallbacks) {
     this.root = root
@@ -68,6 +95,14 @@ export class MusicView {
     if (this.seekThrottleTimer) {
       clearTimeout(this.seekThrottleTimer)
       this.seekThrottleTimer = undefined
+    }
+    if (this.volPendingTimer) {
+      clearTimeout(this.volPendingTimer)
+      this.volPendingTimer = undefined
+    }
+    if (this.volSendTimer) {
+      clearTimeout(this.volSendTimer)
+      this.volSendTimer = undefined
     }
   }
 
@@ -135,6 +170,7 @@ export class MusicView {
     this.root.dataset.solo = String(this.mode === 'detailed' && !this.canToggleSize)
     if (this.mode === 'hidden') {
       this.current = null
+      this.resetVolumeState(null)
       this.applyBackdrop(null)
       this.syncProgressTimer()
       return
@@ -154,6 +190,7 @@ export class MusicView {
 
     if (!this.snapshot) {
       this.current = null
+      this.resetVolumeState(null)
       this.applyBackdrop(null)
       loadingEl.hidden = false
       this.syncProgressTimer()
@@ -161,6 +198,7 @@ export class MusicView {
     }
 
     this.current = activeOf(this.snapshot)
+    this.resetVolumeState(this.current?.id ?? null)
 
     // Botones de expandir/achicar (visibles solo cuando el sistema también está en el panel)
     const expandBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-music-toggle-size]')
@@ -257,6 +295,7 @@ export class MusicView {
     }
 
     this.syncTransport(this.current)
+    this.syncVolume(this.current)
     this.tickProgress()
     this.syncProgressTimer()
   }
@@ -302,6 +341,237 @@ export class MusicView {
       bar.setAttribute('aria-disabled', String(!session.capabilities.canSeek))
       bar.tabIndex = session.capabilities.canSeek ? 0 : -1
     }
+  }
+
+  private volumeSupported(session: MediaSession): boolean {
+    return (
+      session.capabilities.canVolume === true &&
+      typeof session.volume === 'number' &&
+      Number.isFinite(session.volume)
+    )
+  }
+
+  private getVolumeDisplay(session: MediaSession): { volume: number; muted: boolean } {
+    if (this.volPending && this.volPendingId === session.id) {
+      if (Date.now() <= this.volPending.expiresAt) {
+        return { volume: this.volPending.volume, muted: this.volPending.muted }
+      }
+      this.clearVolumePending()
+    }
+    const raw = typeof session.volume === 'number' && Number.isFinite(session.volume) ? session.volume : 0
+    return { volume: quantizeVolume(raw), muted: session.muted === true }
+  }
+
+  private clearVolumePending(): void {
+    this.volPending = null
+    this.volPendingId = null
+    if (this.volPendingTimer) {
+      clearTimeout(this.volPendingTimer)
+      this.volPendingTimer = undefined
+    }
+  }
+
+  private armVolumePendingTimer(): void {
+    if (this.volPendingTimer) {
+      clearTimeout(this.volPendingTimer)
+      this.volPendingTimer = undefined
+    }
+    if (!this.volPending) return
+    const wait = Math.max(20, this.volPending.expiresAt - Date.now())
+    this.volPendingTimer = setTimeout(() => {
+      this.volPendingTimer = undefined
+      if (!this.volPending) return
+      if (Date.now() < this.volPending.expiresAt) {
+        this.armVolumePendingTimer()
+        return
+      }
+      this.clearVolumePending()
+      if (this.current) this.paintVolume(this.current)
+    }, wait)
+  }
+
+  private reconcileVolume(session: MediaSession): void {
+    if (!this.volPending || this.volPendingId !== session.id) return
+    if (this.volumeDragging) return
+    const remoteVolume = quantizeVolume(session.volume ?? 0)
+    const remoteMuted = session.muted === true
+    if (
+      Math.abs(remoteVolume - this.volPending.volume) <= VOLUME_MATCH_EPSILON &&
+      remoteMuted === this.volPending.muted
+    ) {
+      this.clearVolumePending()
+    }
+  }
+
+  private paintVolume(session: MediaSession): void {
+    const supported = this.volumeSupported(session)
+    const compact = this.q('#music-compact')
+    if (compact) compact.classList.toggle('has-volume', supported)
+    const rows = this.root.querySelectorAll<HTMLElement>('[data-vol-row]')
+    for (let i = 0; i < rows.length; i += 1) rows[i]!.hidden = !supported
+    if (!supported) return
+
+    const { volume, muted } = this.getVolumeDisplay(session)
+    if (volume > VOLUME_SILENT_MAX) this.lastNonZero.set(session.id, volume)
+    const silent = muted || volume <= VOLUME_SILENT_MAX
+    const level = silent ? 'off' : volume < 0.5 ? 'low' : 'high'
+    const pct = Math.min(100, Math.max(0, volume * 100))
+    const pctText = `${Math.round(pct)}%`
+    const muteLabel = silent ? 'Activar sonido' : 'Silenciar'
+    const sliderLabel = `Volumen de ${session.app.label}`
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]!
+      row.classList.toggle('muted', silent)
+      const btn = row.querySelector<HTMLButtonElement>('[data-vol-mute]')
+      if (btn) {
+        btn.dataset.level = level
+        btn.setAttribute('aria-label', muteLabel)
+        btn.title = muteLabel
+      }
+      const slider = row.querySelector<HTMLElement>('.vol-slider')
+      if (slider) {
+        slider.setAttribute('aria-label', sliderLabel)
+        slider.title = sliderLabel
+        slider.setAttribute('aria-valuenow', String(Math.round(pct)))
+        slider.setAttribute('aria-valuetext', pctText)
+        const fill = slider.querySelector<HTMLElement>('.vol-fill')
+        if (fill) fill.style.width = `${pct.toFixed(2)}%`
+        const thumb = slider.querySelector<HTMLElement>('.vol-thumb')
+        if (thumb) thumb.style.left = `${pct.toFixed(2)}%`
+      }
+      const pctNode = row.querySelector<HTMLElement>('.vol-pct')
+      if (pctNode && pctNode.textContent !== pctText) pctNode.textContent = pctText
+    }
+  }
+
+  private syncVolume(session: MediaSession): void {
+    if (!this.volumeSupported(session)) {
+      if (this.volPendingId === session.id) this.clearVolumePending()
+      this.clearQueuedVolumeSend()
+      if (this.volumeDragging) this.endVolumeDrag(false)
+    } else {
+      this.reconcileVolume(session)
+    }
+    this.paintVolume(session)
+  }
+
+  private resetVolumeState(sessionId: string | null): void {
+    if (this.volPending && this.volPendingId !== sessionId) this.clearVolumePending()
+    if (this.volQueued && this.volQueued.sessionId !== sessionId) this.clearQueuedVolumeSend()
+    if (sessionId !== null) return
+    if (this.volumeDragging) this.endVolumeDrag(false)
+    this.q('#music-compact')?.classList.remove('has-volume')
+    const rows = this.root.querySelectorAll<HTMLElement>('[data-vol-row]')
+    for (let i = 0; i < rows.length; i += 1) rows[i]!.hidden = true
+  }
+
+  private clearQueuedVolumeSend(): void {
+    if (this.volSendTimer) {
+      clearTimeout(this.volSendTimer)
+      this.volSendTimer = undefined
+    }
+    this.volQueued = null
+  }
+
+  private flushQueuedVolume(): void {
+    const queued = this.volQueued
+    this.volQueued = null
+    if (!queued || this.current?.id !== queued.sessionId) return
+    this.volLastSendAt = Date.now()
+    this.cb.onControl('volume', { volume: queued.volume })
+  }
+
+  private queueVolumeSend(sessionId: string, volume: number, immediate: boolean): void {
+    const value = quantizeVolume(volume)
+    if (immediate) {
+      this.clearQueuedVolumeSend()
+      this.volLastSendAt = Date.now()
+      this.cb.onControl('volume', { volume: value })
+      return
+    }
+    this.volQueued = { sessionId, volume: value }
+    if (this.volSendTimer) return
+    const wait = VOLUME_SEND_THROTTLE_MS - (Date.now() - this.volLastSendAt)
+    if (wait <= 0) {
+      this.flushQueuedVolume()
+      return
+    }
+    this.volSendTimer = setTimeout(() => {
+      this.volSendTimer = undefined
+      this.flushQueuedVolume()
+    }, wait)
+  }
+
+  private applyLocalVolume(session: MediaSession, volume: number, immediate: boolean): void {
+    const nextVolume = quantizeVolume(volume)
+    const prev = this.getVolumeDisplay(session)
+    const nextMuted = nextVolume > 0 ? false : prev.muted
+    this.volPending = { volume: nextVolume, muted: nextMuted, expiresAt: Date.now() + VOLUME_PENDING_MS }
+    this.volPendingId = session.id
+    this.armVolumePendingTimer()
+    this.paintVolume(session)
+    this.queueVolumeSend(session.id, nextVolume, immediate)
+  }
+
+  private previewVolume(slider: HTMLElement, clientX: number): void {
+    const session = this.current
+    if (!session || !this.volumeSupported(session)) return
+    const rect = slider.getBoundingClientRect()
+    const ratio = rect.width > 0 ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : 0
+    const volume = quantizeVolume(ratio)
+    const display = this.getVolumeDisplay(session)
+    if (Math.abs(volume - display.volume) < 0.0001 && (volume <= 0 || !display.muted)) return
+    this.applyLocalVolume(session, volume, false)
+  }
+
+  private endVolumeDrag(commit: boolean): void {
+    if (!this.volumeDragging) return
+    this.volumeDragging = false
+    const slider = this.volActiveSlider
+    this.volActiveSlider = null
+    if (slider) slider.classList.remove('dragging')
+    const session = this.current
+    if (!commit || !session || !this.volumeSupported(session)) return
+    const display = this.getVolumeDisplay(session)
+    const volume = quantizeVolume(display.volume)
+    this.volPending = { volume, muted: display.muted, expiresAt: Date.now() + VOLUME_PENDING_MS }
+    this.volPendingId = session.id
+    this.armVolumePendingTimer()
+    this.paintVolume(session)
+    this.queueVolumeSend(session.id, volume, true)
+  }
+
+  private stepVolume(delta: number): void {
+    const session = this.current
+    if (!session || !this.volumeSupported(session)) return
+    const display = this.getVolumeDisplay(session)
+    this.applyLocalVolume(session, display.volume + delta, false)
+  }
+
+  private toggleMute(): void {
+    const session = this.current
+    if (!session || !this.volumeSupported(session)) return
+    const display = this.getVolumeDisplay(session)
+    if (display.volume <= VOLUME_SILENT_MAX) {
+      const stored = this.lastNonZero.get(session.id)
+      const restore =
+        typeof stored === 'number' && stored > VOLUME_SILENT_MAX ? stored : VOLUME_DEFAULT_RESTORE
+      this.applyLocalVolume(session, restore, true)
+      return
+    }
+    const nextMuted = !display.muted
+    this.clearQueuedVolumeSend()
+    this.volPending = {
+      volume: display.volume,
+      muted: nextMuted,
+      expiresAt: Date.now() + VOLUME_PENDING_MS
+    }
+    this.volPendingId = session.id
+    this.armVolumePendingTimer()
+    this.paintVolume(session)
+    this.volLastSendAt = Date.now()
+    this.cb.onControl('mute', { muted: nextMuted })
   }
 
   private renderSessions(data: NowPlayingSnapshot): void {
@@ -479,6 +749,11 @@ export class MusicView {
         this.cb.onToggleExpand()
         return
       }
+      const volBtn = target?.closest<HTMLButtonElement>('[data-vol-mute]')
+      if (volBtn) {
+        this.toggleMute()
+        return
+      }
       const btn = target?.closest<HTMLButtonElement>('[data-action]')
       if (!btn || btn.disabled) return
       const action = btn.dataset.action as ControlAction | undefined
@@ -539,6 +814,65 @@ export class MusicView {
           event.stopPropagation()
           if (!event.repeat) this.scheduleKeySeek(dur, dur)
         }
+      })
+    }
+
+    // Rueda sobre el control de volumen (ícono o slider): pasos de 5%.
+    const volRows = this.root.querySelectorAll<HTMLElement>('[data-vol-row]')
+    for (let i = 0; i < volRows.length; i += 1) {
+      volRows[i]!.addEventListener(
+        'wheel',
+        (event) => {
+          if (event.deltaY === 0 || event.ctrlKey) return
+          event.preventDefault()
+          this.stepVolume(event.deltaY < 0 ? VOLUME_STEP_SMALL : -VOLUME_STEP_SMALL)
+        },
+        { passive: false }
+      )
+    }
+
+    const sliders = this.root.querySelectorAll<HTMLElement>('.vol-slider')
+    for (let i = 0; i < sliders.length; i += 1) {
+      const slider = sliders[i]!
+      slider.addEventListener('pointerdown', (event) => {
+        if (!this.current || !this.volumeSupported(this.current)) return
+        this.volumeDragging = true
+        this.volActiveSlider = slider
+        slider.classList.add('dragging')
+        try {
+          slider.setPointerCapture(event.pointerId)
+        } catch {
+          // Sin captura sigue con los eventos normales.
+        }
+        slider.focus({ preventScroll: true })
+        this.previewVolume(slider, event.clientX)
+        event.preventDefault()
+      })
+      slider.addEventListener('pointermove', (event) => {
+        if (this.volumeDragging && this.volActiveSlider === slider) this.previewVolume(slider, event.clientX)
+      })
+      slider.addEventListener('pointerup', () => {
+        if (this.volActiveSlider === slider) this.endVolumeDrag(true)
+      })
+      slider.addEventListener('pointercancel', () => {
+        if (this.volActiveSlider === slider) this.endVolumeDrag(true)
+      })
+      slider.addEventListener('keydown', (event) => {
+        if (!this.current || !this.volumeSupported(this.current)) return
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        let delta: number | null = null
+        let absolute: number | null = null
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') delta = -VOLUME_STEP_SMALL
+        else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') delta = VOLUME_STEP_SMALL
+        else if (event.key === 'PageDown') delta = -VOLUME_STEP_LARGE
+        else if (event.key === 'PageUp') delta = VOLUME_STEP_LARGE
+        else if (event.key === 'Home') absolute = 0
+        else if (event.key === 'End') absolute = 1
+        if (delta === null && absolute === null) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (absolute !== null) this.applyLocalVolume(this.current, absolute, false)
+        else this.stepVolume(delta as number)
       })
     }
   }

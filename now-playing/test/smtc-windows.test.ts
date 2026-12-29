@@ -33,8 +33,11 @@ const raw = (extra: Record<string, unknown> = {}) => ({
   canSeek: true,
   canShuffle: true,
   canRepeat: true,
+  canVolume: false,
   shuffleActive: true,
   repeatMode: 'list',
+  volume: null,
+  muted: false,
   thumbnail: null,
   thumbnailKey: '',
   thumbnailUnchanged: false,
@@ -89,6 +92,66 @@ test('parseSystemReply normaliza red, disco, gpu y procesos', () => {
   assert.equal(parsed.gpu?.temp, 52)
   assert.equal(parsed.processes?.length, 1)
   assert.equal(parsed.processes?.[0]?.n, 'node.exe')
+})
+
+test('toSession lee volumen y silencio del mezclador solo si canVolume y el número es válido', () => {
+  const withVolume = toSession(raw({ canVolume: true, volume: 0.43, muted: true }))
+  assert.equal(withVolume?.capabilities.canVolume, true)
+  assert.equal(withVolume?.volume, 0.43)
+  assert.equal(withVolume?.muted, true)
+
+  assert.equal(toSession(raw({ canVolume: true, volume: 1.7 }))?.volume, 1)
+  assert.equal(toSession(raw({ canVolume: true, volume: -0.4 }))?.volume, 0)
+  assert.equal(toSession(raw({ canVolume: true, volume: 0.5 }))?.muted, false)
+
+  const badType = toSession(raw({ canVolume: true, volume: '0.5', muted: true }))
+  assert.equal(badType?.capabilities.canVolume, false)
+  assert.equal(badType?.volume, null)
+  assert.equal(badType?.muted, false)
+
+  const nan = toSession(raw({ canVolume: true, volume: Number.NaN }))
+  assert.equal(nan?.capabilities.canVolume, false)
+  assert.equal(nan?.volume, null)
+
+  const unsupported = toSession(raw({ canVolume: false, volume: 0.5, muted: true }))
+  assert.equal(unsupported?.capabilities.canVolume, false)
+  assert.equal(unsupported?.volume, null)
+  assert.equal(unsupported?.muted, false)
+
+  const legacy = toSession(raw())
+  assert.equal(legacy?.capabilities.canVolume, false)
+  assert.equal(legacy?.volume, null)
+  assert.equal(legacy?.muted, false)
+})
+
+test('control valida y reenvía volume/mute al puente (acotando el volumen a 0..1)', async () => {
+  const script = tempScript([
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    'while ($null -ne ($line = [Console]::In.ReadLine())) {',
+    '  $cmd = $line | ConvertFrom-Json',
+    "  if ($cmd.cmd -eq 'control') {",
+    "    $ok = $false",
+    "    if ($cmd.action -eq 'volume' -and $cmd.volume -ne $null -and $cmd.volume -ge 0 -and $cmd.volume -le 1) { $ok = $true }",
+    "    if ($cmd.action -eq 'mute' -and $cmd.muted -is [bool]) { $ok = $true }",
+    "    $out = '{\"id\":' + $cmd.id + ',\"ok\":' + $ok.ToString().ToLower() + '}'",
+    '  } else {',
+    '    $out = \'{"id":\' + $cmd.id + \',"ok":true,"sessions":[]}\'',
+    '  }',
+    '  [Console]::Out.WriteLine($out)',
+    '  [Console]::Out.Flush()',
+    '}'
+  ])
+  const bridge = new SmtcWindowsBridge({ platform: 'win32', forceScript: true, scriptPath: script, timeoutMs: 10_000 })
+  try {
+    assert.deepEqual(await bridge.control({ action: 'volume', volume: 0.42 }), { ok: true })
+    assert.deepEqual(await bridge.control({ action: 'volume', volume: 1.7 }), { ok: true })
+    assert.deepEqual(await bridge.control({ action: 'volume', volume: -3 }), { ok: true })
+    assert.deepEqual(await bridge.control({ action: 'mute', muted: true }), { ok: true })
+    assert.deepEqual(await bridge.control({ action: 'mute', muted: false }), { ok: true })
+  } finally {
+    bridge.stop()
+    cleanup(script)
+  }
 })
 
 test('toSession resuelve la carátula sin cambios desde la caché por clave', () => {

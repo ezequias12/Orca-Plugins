@@ -408,6 +408,44 @@ button:focus-visible,
   color: var(--fg);
 }
 
+.zones {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Área de agarre de 12px sobre la línea divisoria, sin ocupar espacio */
+.splitter {
+  flex: none;
+  position: relative;
+  z-index: 3;
+  height: 12px;
+  margin: -6px 0;
+  cursor: row-resize;
+  touch-action: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.45;
+  transform: translate(-50%, -50%);
+  transition: opacity 140ms ease, width 140ms ease;
+}
+.splitter:hover::after,
+.splitter.dragging::after {
+  width: 48px;
+  opacity: 1;
+}
+.splitter:focus-visible {
+  outline-offset: -4px;
+}
+
 /* =========================================================================
    ZONA 1: MÚSICA (sin caja ni borde alrededor, tapa difuminada de fondo)
    ========================================================================= */
@@ -417,16 +455,14 @@ button:focus-visible,
   overflow: hidden;
   isolation: isolate;
   border-bottom: 1px solid var(--line);
-  transition: flex-grow 200ms ease;
 }
+/* El alto lo fija el divisor (style.height); el contenido se acomoda con @container */
 .music-zone[data-mode='detailed'] {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  container: music / size;
 }
 .music-zone[data-mode='detailed'][data-solo='true'] {
+  flex: 1 1 0;
+  min-height: 0;
   border-bottom: 0;
 }
 .music-backdrop {
@@ -476,6 +512,13 @@ html[data-theme='opencode'] .music-backdrop {
   column-gap: 8px;
   row-gap: 5px;
   padding: 10px var(--pad) 7px;
+}
+/* Con volumen disponible: solo suma un ícono en la fila principal, sin ocupar alto extra */
+.music-compact.has-volume {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    'cover meta vol  transport expand'
+    'prog  prog prog prog      prog';
 }
 .mc-cover-wrap {
   grid-area: cover;
@@ -622,8 +665,153 @@ html[data-theme='opencode'] .music-backdrop {
   pointer-events: none;
 }
 
+/* Volumen de la app (mezclador de Windows): ícono con slider flotante en compacto, slider corto en detallado */
+.vol-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 18px;
+}
+.mc-vol {
+  grid-area: vol;
+  position: relative;
+  height: 26px;
+}
+/* Flota sobre el título, pegado al ícono para no perder el hover al pasar de uno al otro */
+.vol-pop {
+  position: absolute;
+  right: 100%;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  width: 104px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.mc-vol:hover .vol-pop,
+.mc-vol:has(:focus-visible) .vol-pop,
+.mc-vol:has(.vol-slider.dragging) .vol-pop {
+  opacity: 1;
+  pointer-events: auto;
+}
+.md-vol {
+  width: 100%;
+  max-width: 190px;
+  height: 22px;
+  margin: 0 auto;
+}
+.vol-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+.vol-btn:hover {
+  color: var(--fg);
+}
+.mc-vol .vol-btn {
+  width: 26px;
+  height: 26px;
+}
+.vol-btn .vol-ic {
+  width: 15px;
+  height: 15px;
+}
+.vol-btn .vol-ic-low,
+.vol-btn .vol-ic-off {
+  display: none;
+}
+.vol-btn[data-level='low'] .vol-ic-high,
+.vol-btn[data-level='low'] .vol-ic-off {
+  display: none;
+}
+.vol-btn[data-level='low'] .vol-ic-low {
+  display: block;
+}
+.vol-btn[data-level='off'] .vol-ic-high,
+.vol-btn[data-level='off'] .vol-ic-low {
+  display: none;
+}
+.vol-btn[data-level='off'] .vol-ic-off {
+  display: block;
+}
+.vol-slider {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 18px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  touch-action: none;
+}
+.md-vol .vol-slider {
+  height: 22px;
+}
+.vol-track,
+.vol-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+}
+.vol-track {
+  right: 0;
+  background: var(--track);
+}
+.vol-fill {
+  width: 0%;
+  background: var(--fg);
+  transition: width 120ms ease, opacity 140ms ease;
+}
+.vol-thumb {
+  position: absolute;
+  left: 0%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--fg);
+  transform: translate(-50%, -50%) scale(0.85);
+  transition: left 120ms ease, transform 140ms ease, opacity 140ms ease;
+}
+.vol-slider:hover .vol-thumb,
+.vol-slider:focus-visible .vol-thumb,
+.vol-slider.dragging .vol-thumb {
+  transform: translate(-50%, -50%) scale(1.15);
+}
+.vol-slider.dragging .vol-fill,
+.vol-slider.dragging .vol-thumb {
+  transition: none;
+}
+.vol-row.muted .vol-fill,
+.vol-row.muted .vol-thumb {
+  opacity: 0.4;
+}
+.vol-pct {
+  flex: none;
+  min-width: 32px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  transition: opacity 140ms ease;
+}
+.vol-row.muted .vol-pct {
+  opacity: 0.55;
+}
+
 /* Botones de transporte (play circular sólido SIN halo) */
 .tbtn {
+  flex: none;
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -721,20 +909,19 @@ html[data-theme='opencode'] .music-backdrop {
 /* Música grande (detallada) */
 .music-detail,
 .music-empty-detail {
-  min-height: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 10px var(--pad) 12px;
 }
 .md-stage {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-}
-.music-zone[data-solo='true'][data-has-recent='false'] .md-stage {
-  flex: 1 0 auto;
   justify-content: center;
+  gap: 9px;
 }
 .md-head {
   display: flex;
@@ -765,16 +952,15 @@ html[data-theme='opencode'] .music-backdrop {
   color: var(--muted);
 }
 .md-cover-wrap {
-  width: clamp(132px, min(74%, 31vh), 344px);
+  /* Toma el alto libre y sigue cuadrada; el tope evita que desborde a lo ancho */
+  flex: 0 1 min(100cqw - 2 * var(--pad), 376px);
+  min-height: 72px;
   aspect-ratio: 1;
   align-self: center;
   border-radius: var(--r-card);
   overflow: hidden;
   background: var(--surface);
   box-shadow: var(--cover-shadow);
-}
-.music-zone[data-solo='true'] .md-cover-wrap {
-  width: clamp(148px, min(100%, 39vh), 376px);
 }
 .md-cover {
   width: 100%;
@@ -847,10 +1033,8 @@ html[data-theme='opencode'] .music-backdrop {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 0;
-}
-.music-zone[data-solo='true'] .recent-wrap {
-  flex: 0 1 auto;
+  flex: none;
+  max-height: 32cqh;
 }
 .recent-head {
   display: flex;
@@ -955,9 +1139,10 @@ html[data-theme='opencode'] .music-backdrop {
 }
 
 /* =========================================================================
-   ZONA 2: SISTEMA (flex: 1; min-height: 0 en detallado, compacto fijo en música grande)
+   ZONA 2: SISTEMA (ocupa siempre el alto que deja la música)
    ========================================================================= */
 .system-zone {
+  container: system / size;
   flex: 1 1 0;
   min-height: 0;
   display: flex;
@@ -969,7 +1154,6 @@ html[data-theme='opencode'] .music-backdrop {
   scrollbar-color: var(--line-strong) transparent;
 }
 .system-zone[data-mode='compact'] {
-  flex: none;
   overflow: hidden;
   padding: 8px var(--pad);
 }
@@ -1797,6 +1981,13 @@ html[data-theme='opencode'] .music-backdrop {
     row-gap: 4px;
     padding: 8px var(--pad) 7px;
   }
+  .music-compact.has-volume {
+    grid-template-columns: 42px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'cover     meta      vol       expand'
+      'prog      prog      prog      prog'
+      'transport transport transport transport';
+  }
   .mc-cover-wrap {
     width: 42px;
     height: 42px;
@@ -1804,107 +1995,6 @@ html[data-theme='opencode'] .music-backdrop {
   .mc-transport {
     gap: 14px;
     padding-top: 1px;
-  }
-}
-
-/* En alturas bajas (<= 660px, ej. 320x560), prioriza que portada + transporte entren arriba del corte */
-@media (max-height: 660px) {
-  .music-detail,
-  .music-empty-detail {
-    gap: 6px;
-    padding: 8px var(--pad) 10px;
-  }
-  .md-stage {
-    gap: 6px;
-  }
-  .md-cover-wrap {
-    width: clamp(104px, min(48vw, 24vh), 152px);
-  }
-  .music-zone[data-solo='true'] .md-cover-wrap {
-    width: clamp(120px, min(58vw, 31vh), 184px);
-  }
-  .tbtn.play.big {
-    width: 36px;
-    height: 36px;
-  }
-  .system-zone[data-mode='compact'] {
-    flex: none;
-    padding: 6px var(--pad) 7px;
-  }
-  .sc-tile {
-    padding: 5px 6px;
-  }
-}
-
-/* En alturas medias y altas (>= 720px), en modo música grande repartimos el espacio con intención:
-   la tapa crece, Escuchado recién scrollea dentro de su tarjeta sin cortar bordes y el monitor compacto
-   gana altura de gráfico en grilla 2x2. */
-@media (min-height: 720px) {
-  .music-zone[data-mode='detailed']:not([data-solo='true']) {
-    flex: 0 1 auto;
-    max-height: 74%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .music-zone[data-mode='detailed']:not([data-solo='true']) .music-detail,
-  .music-zone[data-mode='detailed']:not([data-solo='true']) .music-empty-detail {
-    min-height: 0;
-    flex: 1 1 auto;
-    overflow: hidden;
-  }
-  .music-zone[data-mode='detailed']:not([data-solo='true']) .md-stage {
-    flex: none;
-  }
-  .music-zone[data-mode='detailed']:not([data-solo='true']) .recent-wrap {
-    flex: 0 1 auto;
-    min-height: 76px;
-    overflow: hidden;
-  }
-  .system-zone[data-mode='compact'] {
-    flex: 1 0 156px;
-    min-height: 156px;
-    padding: 8px var(--pad) 10px;
-  }
-  .system-zone[data-mode='compact'] .sc-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(56px, 1fr);
-    gap: var(--gap);
-  }
-  .system-zone[data-mode='compact'] .sc-tile {
-    padding: 8px 10px;
-    border-radius: var(--r-card);
-  }
-  .system-zone[data-mode='compact'] .sc-val {
-    font-size: 13px;
-  }
-}
-
-/* En solo música a gran altura (>= 1000px), escala la tipografía y el aire editorial sin dejar huecos vacíos */
-@media (min-height: 1000px) {
-  .music-zone[data-solo='true'] .music-detail {
-    gap: 14px;
-    padding: 14px var(--pad) 14px;
-  }
-  .music-zone[data-solo='true'] .md-stage {
-    gap: 13px;
-  }
-  .music-zone[data-solo='true'] .md-title {
-    font-size: 17.5px;
-  }
-  .music-zone[data-solo='true'] .md-sub {
-    font-size: 12.5px;
-  }
-  .music-zone[data-solo='true'] .tbtn.play.big {
-    width: 44px;
-    height: 44px;
-  }
-  .music-zone[data-solo='true'] .recent-wrap {
-    padding: 11px 12px;
-    gap: 8px;
-  }
-  .music-zone[data-solo='true'] .recent-item {
-    padding: 7px 4px;
   }
 }
 
@@ -1924,6 +2014,200 @@ html[data-theme='opencode'] .music-backdrop {
   }
   .sc-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Con ancho suficiente el slider compacto queda siempre a la vista, corto, junto al ícono */
+@media (min-width: 420px) {
+  .mc-vol {
+    gap: 2px;
+    margin-right: 4px;
+  }
+  .mc-vol .vol-pop {
+    position: static;
+    width: clamp(56px, 15vw, 96px);
+    padding: 0 4px 0 0;
+    border: 0;
+    background: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Reparto con el divisor: cada zona responde a su propio alto, no al de la ventana. */
+
+/* Música baja (156-399px): tapa a la izquierda y controles a la derecha */
+@container music (max-height: 399px) {
+  .music-detail,
+  .music-empty-detail {
+    gap: 6px;
+    padding: 8px var(--pad);
+  }
+  .md-stage {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'cover meta      meta'
+      'cover seek      seek'
+      'cover transport vol'
+      'cover sessions  sessions';
+    align-content: center;
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 6px;
+  }
+  .md-cover-wrap {
+    grid-area: cover;
+    flex: none;
+    width: min(100cqh - 50px, 35cqw, 230px);
+    min-height: 0;
+  }
+  .md-meta {
+    grid-area: meta;
+    text-align: left;
+  }
+  .md-seek {
+    grid-area: seek;
+  }
+  .md-transport {
+    grid-area: transport;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .md-vol {
+    grid-area: vol;
+    max-width: 150px;
+    margin: 0;
+    justify-self: end;
+  }
+  .md-vol .vol-pct {
+    display: none;
+  }
+  .sessions-seg {
+    grid-area: sessions;
+    justify-self: start;
+  }
+  .tbtn.play.big {
+    width: 34px;
+    height: 34px;
+  }
+  .empty-badge,
+  .empty-music-body .empty-sub {
+    display: none;
+  }
+}
+@container music (max-height: 229px) {
+  .md-times,
+  .sessions-seg {
+    display: none;
+  }
+}
+/* Baja y angosta: se prioriza reproducir y volumen */
+@container music (max-height: 399px) and (max-width: 479px) {
+  .md-transport .tbtn.sub {
+    display: none;
+  }
+  .md-stage {
+    column-gap: 10px;
+  }
+  .md-transport {
+    gap: 2px;
+  }
+}
+/* Muy angosta: el volumen necesita ancho útil, así que cede la tapa o baja a su propia fila */
+@container music (max-height: 229px) and (max-width: 359px) {
+  .md-cover-wrap {
+    display: none;
+  }
+}
+@container music (min-height: 230px) and (max-height: 399px) and (max-width: 359px) {
+  .md-stage {
+    grid-template-areas:
+      'cover meta      meta'
+      'cover seek      seek'
+      'cover transport transport'
+      'cover vol       vol'
+      'cover sessions  sessions';
+  }
+  .md-vol {
+    justify-self: start;
+  }
+}
+@container music (max-height: 619px) {
+  .recent-wrap {
+    display: none;
+  }
+}
+@container music (min-height: 900px) {
+  .music-detail {
+    gap: 14px;
+    padding: 14px var(--pad);
+  }
+  .md-stage {
+    gap: 13px;
+  }
+  .md-title {
+    font-size: 17.5px;
+  }
+  .tbtn.play.big {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Sistema compacto con alto de sobra: mosaicos 2x2 */
+@container system (min-height: 150px) {
+  .sc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--gap);
+  }
+  .sc-tile {
+    padding: 8px 10px;
+    border-radius: var(--r-card);
+  }
+  .sc-val {
+    font-size: 13px;
+  }
+}
+/* Alto intermedio: los gráficos ceden unos píxeles para que todo entre sin scroll */
+@container system (max-height: 680px) {
+  .card-cpu {
+    flex-basis: 112px;
+    min-height: 112px;
+  }
+  .cpu-chart,
+  .sys-half-grid .chart-box {
+    flex-basis: 22px;
+    min-height: 22px;
+  }
+}
+/* Sistema detallado bajo: se compactan las tarjetas antes de recurrir al scroll */
+@container system (max-height: 539px) {
+  .card-cpu {
+    flex-basis: 104px;
+    min-height: 104px;
+  }
+  .core-bars,
+  .sys-half-grid .chart-box {
+    display: none;
+  }
+  .sys-half-grid {
+    flex-grow: 0;
+    grid-auto-rows: minmax(84px, auto);
+  }
+}
+@container system (min-width: 620px) {
+  .sys-half-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sys-half-grid .span-full {
+    grid-column: auto;
+  }
+}
+@container system (min-width: 620px) and (min-height: 150px) {
+  .sc-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

@@ -48,6 +48,102 @@ internal static class Program
         public long ForcePropsUntilTicks = 0;
     }
 
+    // -------------------------------------------------------------------------
+    // Audio por aplicacion (Core Audio: mezclador de volumen de Windows)
+    // Interop clasico de .NET Framework 4 / C# 5, sin paquetes.
+    // -------------------------------------------------------------------------
+
+    private static readonly Guid CLSID_MMDeviceEnumerator = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    private const int CLSCTX_ALL = 23;
+
+    [DllImport("ole32.dll")]
+    private static extern int CoCreateInstance(
+        ref Guid rclsid,
+        IntPtr pUnkOuter,
+        int dwClsContext,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceEnumerator
+    {
+        int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDevice
+    {
+        int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+    }
+
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionManager2
+    {
+        int GetAudioSessionControl(IntPtr audioSessionGuid, int streamFlags, out IntPtr sessionControl);
+        int GetSimpleAudioVolume(IntPtr audioSessionGuid, int streamFlags, out IntPtr audioVolume);
+        int GetSessionEnumerator(out IAudioSessionEnumerator sessionEnum);
+        int RegisterSessionNotification(IntPtr notification);
+        int UnregisterSessionNotification(IntPtr notification);
+        int RegisterDuckNotification(IntPtr sessionId, IntPtr notification);
+        int UnregisterDuckNotification(IntPtr notification);
+    }
+
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionEnumerator
+    {
+        int GetCount(out int sessionCount);
+        int GetSession(int sessionIndex, [MarshalAs(UnmanagedType.IUnknown)] out object sessionControl);
+    }
+
+    [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl2
+    {
+        int GetState(out int state);
+        int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+        int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, IntPtr eventContext);
+        int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string path);
+        int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, IntPtr eventContext);
+        int GetGroupingParam(out Guid groupingParam);
+        int SetGroupingParam(ref Guid groupingParam, IntPtr eventContext);
+        int RegisterAudioSessionNotification(IntPtr notification);
+        int UnregisterAudioSessionNotification(IntPtr notification);
+        int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string instanceId);
+        int GetProcessId(out uint pid);
+        int IsSystemSoundsSession();
+        int SetDuckingPreference(bool optOut);
+    }
+
+    [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISimpleAudioVolume
+    {
+        int SetMasterVolume(float level, IntPtr eventContext);
+        int GetMasterVolume(out float level);
+        int SetMute(bool mute, IntPtr eventContext);
+        int GetMute(out bool mute);
+    }
+
+    private sealed class AudioSessionEntry
+    {
+        public object ComObject;
+        public ISimpleAudioVolume Volume;
+        public uint Pid;
+        public int State;
+        public string ExeStem = "";
+        public string PackageFamily = "";
+        public string SessionInstance = "";
+        public float Level = 0f;
+        public bool Muted = false;
+    }
+
+    private sealed class AudioAppIdentity
+    {
+        public string PackageFamily = "";
+        public string ExeStem = "";
+        public string AumidApp = "";
+    }
+
     // Buffer reutilizable para NtQuerySystemInformation (evita asignaciones por tick).
     private static IntPtr procBuffer = IntPtr.Zero;
     private static int procBufferSize = 0;
@@ -385,6 +481,335 @@ internal static class Program
         catch (Exception)
         {
             // Liberacion oportunista: nunca romper el sondeo si el RCW ya se separo.
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Audio por aplicacion (Core Audio): identidad, lectura y escritura
+    // -------------------------------------------------------------------------
+
+    private static string NormalizeAudioStem(string pathOrName)
+    {
+        if (string.IsNullOrEmpty(pathOrName)) return "";
+        string s = pathOrName.Trim().Trim('"');
+        int slash = s.LastIndexOfAny(new char[] { '\\', '/' });
+        if (slash >= 0) s = s.Substring(slash + 1);
+        if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 4);
+        return s.ToLowerInvariant();
+    }
+
+    private static string PackageFamilyFromPath(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return "";
+        string[] parts = path.Split(new char[] { '\\', '/' });
+        for (int i = 0; i < parts.Length - 1; i++)
+        {
+            if (string.Equals(parts[i], "WindowsApps", StringComparison.OrdinalIgnoreCase))
+            {
+                string folder = parts[i + 1];
+                int first = folder.IndexOf('_');
+                int last = folder.LastIndexOf('_');
+                if (first > 0 && last > first)
+                {
+                    return (folder.Substring(0, first) + "_" + folder.Substring(last + 1)).ToLowerInvariant();
+                }
+                break;
+            }
+        }
+        return "";
+    }
+
+    private static string ParseAudioIdentifier(string identifier, out string packageFamily)
+    {
+        packageFamily = "";
+        if (string.IsNullOrEmpty(identifier)) return "";
+        string body = identifier;
+        int bar = body.IndexOf('|');
+        if (bar >= 0) body = body.Substring(bar + 1);
+        int marker = body.IndexOf("%b", StringComparison.Ordinal);
+        if (marker >= 0) body = body.Substring(0, marker);
+        if (body.Length == 0) return "";
+        // Sesiones de sistema/sin ruta: "#%b{...}" o "@%SystemRoot%\\..."; no identifican una app.
+        if (body[0] == '#' || body[0] == '@') return "";
+        if (body.IndexOf('#') >= 0 || body.IndexOf('{') >= 0 || body.IndexOf('%') >= 0) return "";
+        packageFamily = PackageFamilyFromPath(body);
+        return NormalizeAudioStem(body);
+    }
+
+    private static string StemFromProcess(uint pid)
+    {
+        if (pid == 0) return "";
+        System.Diagnostics.Process proc = null;
+        try
+        {
+            proc = System.Diagnostics.Process.GetProcessById((int)pid);
+            if (proc == null) return "";
+            return NormalizeAudioStem(proc.ProcessName);
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+        finally
+        {
+            if (proc != null)
+            {
+                try { proc.Dispose(); } catch (Exception) { }
+            }
+        }
+    }
+
+    private static AudioAppIdentity ParseAudioAppIdentity(string appId)
+    {
+        AudioAppIdentity identity = new AudioAppIdentity();
+        if (string.IsNullOrEmpty(appId)) return identity;
+        string raw = appId.Trim();
+        if (raw.Length == 0) return identity;
+        int bang = raw.IndexOf('!');
+        if (bang > 0)
+        {
+            // AUMID empaquetado: PaqueteFamilia_Editor!App
+            identity.PackageFamily = raw.Substring(0, bang).ToLowerInvariant();
+            identity.AumidApp = raw.Substring(bang + 1).ToLowerInvariant();
+            return identity;
+        }
+        identity.PackageFamily = PackageFamilyFromPath(raw);
+        identity.ExeStem = NormalizeAudioStem(raw);
+        return identity;
+    }
+
+    private static bool MatchAudioApp(AudioSessionEntry entry, AudioAppIdentity app)
+    {
+        if (entry == null || app == null) return false;
+        if (app.PackageFamily.Length > 0 && entry.PackageFamily.Length > 0)
+        {
+            return string.Equals(app.PackageFamily, entry.PackageFamily, StringComparison.OrdinalIgnoreCase);
+        }
+        if (app.ExeStem.Length > 0 && entry.ExeStem.Length > 0
+            && string.Equals(app.ExeStem, entry.ExeStem, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        // Respaldo prudente: AUMID empaquetado (Paquete!App) contra una sesion de audio Win32 sin paquete.
+        if (app.PackageFamily.Length > 0 && entry.PackageFamily.Length == 0 && entry.ExeStem.Length > 0 && app.AumidApp.Length > 0)
+        {
+            string suffixStem = NormalizeAudioStem(app.AumidApp);
+            if (suffixStem.Length > 0 && suffixStem != "app"
+                && string.Equals(suffixStem, entry.ExeStem, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<AudioSessionEntry> ReadAudioSessions()
+    {
+        List<AudioSessionEntry> list = new List<AudioSessionEntry>();
+        object enumeratorObj = null;
+        IMMDevice device = null;
+        object managerObj = null;
+        IAudioSessionEnumerator sessions = null;
+        try
+        {
+            Guid clsid = CLSID_MMDeviceEnumerator;
+            Guid iid = typeof(IMMDeviceEnumerator).GUID;
+            int hr = CoCreateInstance(ref clsid, IntPtr.Zero, CLSCTX_ALL, ref iid, out enumeratorObj);
+            IMMDeviceEnumerator enumerator = enumeratorObj as IMMDeviceEnumerator;
+            if (hr != 0 || enumerator == null) return list;
+            hr = enumerator.GetDefaultAudioEndpoint(0, 1, out device);
+            if (hr != 0 || device == null) return list;
+            Guid managerIid = typeof(IAudioSessionManager2).GUID;
+            hr = device.Activate(ref managerIid, CLSCTX_ALL, IntPtr.Zero, out managerObj);
+            IAudioSessionManager2 audioManager = managerObj as IAudioSessionManager2;
+            if (hr != 0 || audioManager == null) return list;
+            hr = audioManager.GetSessionEnumerator(out sessions);
+            if (hr != 0 || sessions == null) return list;
+            int count = 0;
+            hr = sessions.GetCount(out count);
+            if (hr != 0 || count <= 0) return list;
+
+            for (int i = 0; i < count; i++)
+            {
+                object sessionObj = null;
+                try
+                {
+                    if (sessions.GetSession(i, out sessionObj) != 0 || sessionObj == null) continue;
+                    IAudioSessionControl2 control = sessionObj as IAudioSessionControl2;
+                    ISimpleAudioVolume volume = sessionObj as ISimpleAudioVolume;
+                    if (control == null || volume == null) continue;
+
+                    // Nota: en algunos Windows 11 IsSystemSoundsSession() devuelve S_OK (0) para todas
+                    // las sesiones; los sonidos del sistema se descartan por identidad (pid 0 / "#%b" / "@...").
+                    int state = 0;
+                    try { control.GetState(out state); }
+                    catch (Exception) { state = 0; }
+                    if (state == 2) continue;
+
+                    uint pid = 0;
+                    try { control.GetProcessId(out pid); }
+                    catch (Exception) { pid = 0; }
+
+                    string ident = "";
+                    string inst = "";
+                    try { control.GetSessionIdentifier(out ident); }
+                    catch (Exception) { ident = ""; }
+                    try { control.GetSessionInstanceIdentifier(out inst); }
+                    catch (Exception) { inst = ""; }
+
+                    string packageFamily;
+                    string stem = ParseAudioIdentifier(ident, out packageFamily);
+                    if (stem.Length == 0 && packageFamily.Length == 0 && pid != 0)
+                    {
+                        stem = StemFromProcess(pid);
+                    }
+                    if (stem.Length == 0 && packageFamily.Length == 0) continue;
+
+                    float level = 0f;
+                    bool muted = false;
+                    try { volume.GetMasterVolume(out level); }
+                    catch (Exception) { level = 0f; }
+                    try { volume.GetMute(out muted); }
+                    catch (Exception) { muted = false; }
+
+                    AudioSessionEntry entry = new AudioSessionEntry();
+                    entry.ComObject = sessionObj;
+                    entry.Volume = volume;
+                    entry.Pid = pid;
+                    entry.State = state;
+                    entry.ExeStem = stem;
+                    entry.PackageFamily = packageFamily;
+                    entry.SessionInstance = inst ?? "";
+                    entry.Level = level;
+                    entry.Muted = muted;
+                    sessionObj = null; // la entrada asume la liberacion del RCW
+                    list.Add(entry);
+                }
+                catch (Exception)
+                {
+                    // Una sesion rara no debe tumbar el sondeo de las demas.
+                }
+                finally
+                {
+                    if (sessionObj != null) SafeReleaseCom(sessionObj);
+                }
+            }
+            return list;
+        }
+        catch (Exception)
+        {
+            return list;
+        }
+        finally
+        {
+            SafeReleaseCom(sessions);
+            SafeReleaseCom(managerObj);
+            SafeReleaseCom(device);
+            SafeReleaseCom(enumeratorObj);
+        }
+    }
+
+    private static void ReleaseAudioSessions(List<AudioSessionEntry> sessions)
+    {
+        if (sessions == null) return;
+        for (int i = 0; i < sessions.Count; i++)
+        {
+            AudioSessionEntry entry = sessions[i];
+            if (entry == null) continue;
+            entry.Volume = null;
+            SafeReleaseCom(entry.ComObject);
+            entry.ComObject = null;
+        }
+        sessions.Clear();
+    }
+
+    private static List<AudioSessionEntry> MatchAudioSessions(List<AudioSessionEntry> audio, AudioAppIdentity app)
+    {
+        List<AudioSessionEntry> matches = new List<AudioSessionEntry>();
+        if (audio == null || app == null) return matches;
+        for (int i = 0; i < audio.Count; i++)
+        {
+            if (MatchAudioApp(audio[i], app)) matches.Add(audio[i]);
+        }
+        return matches;
+    }
+
+    private static AudioSessionEntry PickAudioRepresentative(List<AudioSessionEntry> matches)
+    {
+        if (matches == null || matches.Count == 0) return null;
+        for (int i = 0; i < matches.Count; i++)
+        {
+            if (matches[i] != null && matches[i].State == 1) return matches[i];
+        }
+        return matches[0];
+    }
+
+    private static string ApplyAudioControl(string appId, string action, Dictionary<string, string> cmd)
+    {
+        List<AudioSessionEntry> audio = null;
+        try
+        {
+            double? volumeArg = null;
+            bool? mutedArg = null;
+            if (action == "volume")
+            {
+                volumeArg = GetDoubleArg(cmd, "volume");
+                if (!volumeArg.HasValue) return "Falta volume para cambiar el volumen";
+            }
+            else
+            {
+                mutedArg = GetBoolArg(cmd, "muted");
+                if (!mutedArg.HasValue) return "Falta muted para cambiar el silencio";
+            }
+
+            audio = ReadAudioSessions();
+            List<AudioSessionEntry> matches = MatchAudioSessions(audio, ParseAudioAppIdentity(appId));
+            if (matches.Count == 0) return "No encontre la sesion de audio de la app";
+
+            bool anyOk = false;
+            for (int i = 0; i < matches.Count; i++)
+            {
+                AudioSessionEntry entry = matches[i];
+                if (entry == null || entry.Volume == null) continue;
+                try
+                {
+                    if (volumeArg.HasValue)
+                    {
+                        double raw = volumeArg.Value;
+                        if (double.IsNaN(raw) || double.IsInfinity(raw)) raw = 0.0;
+                        if (raw < 0.0) raw = 0.0;
+                        if (raw > 1.0) raw = 1.0;
+                        float level = (float)raw;
+                        if (entry.Volume.SetMasterVolume(level, IntPtr.Zero) == 0)
+                        {
+                            anyOk = true;
+                            // Subir el volumen quita el silencio; en 0 se conserva el estado de mute.
+                            if (level > 0f)
+                            {
+                                try { entry.Volume.SetMute(false, IntPtr.Zero); }
+                                catch (Exception) { }
+                            }
+                        }
+                    }
+                    else if (mutedArg.HasValue)
+                    {
+                        if (entry.Volume.SetMute(mutedArg.Value, IntPtr.Zero) == 0) anyOk = true;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            if (!anyOk) return "La app no acepto la accion: " + action;
+            return null;
+        }
+        catch (Exception)
+        {
+            return "No encontre la sesion de audio de la app";
+        }
+        finally
+        {
+            ReleaseAudioSessions(audio);
         }
     }
 
@@ -829,23 +1254,32 @@ internal static class Program
         OutBuf.Append('{');
         AppendId(OutBuf, idRaw);
         OutBuf.Append(",\"ok\":true,\"sessions\":[");
-        bool first = true;
-        for (int i = 0; i < TrackedSessions.Count; i++)
+        // Las sesiones de audio se leen una vez por poll y se comparten entre todas las sesiones SMTC.
+        List<AudioSessionEntry> audioSessions = TrackedSessions.Count > 0 ? ReadAudioSessions() : null;
+        try
         {
-            TrackedSession tracked = TrackedSessions[i];
-            int mark = OutBuf.Length;
-            try
+            bool first = true;
+            for (int i = 0; i < TrackedSessions.Count; i++)
             {
-                if (!first) OutBuf.Append(',');
-                AppendSession(OutBuf, tracked);
-                first = false;
+                TrackedSession tracked = TrackedSessions[i];
+                int mark = OutBuf.Length;
+                try
+                {
+                    if (!first) OutBuf.Append(',');
+                    AppendSession(OutBuf, tracked, audioSessions);
+                    first = false;
+                }
+                catch (Exception ex)
+                {
+                    OutBuf.Length = mark;
+                    Interlocked.Exchange(ref sessionsDirty, 1);
+                    Console.Error.WriteLine("SMTC sesion omitida: " + ex.Message);
+                }
             }
-            catch (Exception ex)
-            {
-                OutBuf.Length = mark;
-                Interlocked.Exchange(ref sessionsDirty, 1);
-                Console.Error.WriteLine("SMTC sesion omitida: " + ex.Message);
-            }
+        }
+        finally
+        {
+            ReleaseAudioSessions(audioSessions);
         }
         OutBuf.Append("]}");
         FlushOut();
@@ -1060,7 +1494,7 @@ internal static class Program
         sb.Append(value ? "true" : "false");
     }
 
-    private static void AppendSession(StringBuilder sb, TrackedSession tracked)
+    private static void AppendSession(StringBuilder sb, TrackedSession tracked, List<AudioSessionEntry> audio)
     {
         GlobalSystemMediaTransportControlsSession session = tracked.Session;
         string sid = tracked.Sid;
@@ -1164,6 +1598,31 @@ internal static class Program
             sb.Append(",\"thumbnail\":"); AppendJsonString(sb, thumb.Url);
             sb.Append(",\"thumbnailKey\":"); AppendJsonString(sb, thumb.Key);
             sb.Append(",\"thumbnailUnchanged\":"); AppendBool(sb, thumb.Unchanged);
+            AudioSessionEntry audioEntry = null;
+            try
+            {
+                List<AudioSessionEntry> audioMatches = MatchAudioSessions(audio, ParseAudioAppIdentity(appId));
+                audioEntry = PickAudioRepresentative(audioMatches);
+            }
+            catch (Exception)
+            {
+                audioEntry = null;
+            }
+            sb.Append(",\"canVolume\":"); AppendBool(sb, audioEntry != null);
+            sb.Append(",\"volume\":");
+            if (audioEntry != null)
+            {
+                double audioLevel = audioEntry.Level;
+                if (double.IsNaN(audioLevel) || double.IsInfinity(audioLevel)) audioLevel = 0.0;
+                if (audioLevel < 0.0) audioLevel = 0.0;
+                if (audioLevel > 1.0) audioLevel = 1.0;
+                sb.Append(Math.Round(audioLevel, 3).ToString("R", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                sb.Append("null");
+            }
+            sb.Append(",\"muted\":"); AppendBool(sb, audioEntry != null && audioEntry.Muted);
             sb.Append('}');
         }
         finally
@@ -1174,7 +1633,7 @@ internal static class Program
         }
     }
 
-    private static GlobalSystemMediaTransportControlsSession FindById(GlobalSystemMediaTransportControlsSessionManager mgr, string requested)
+    private static TrackedSession FindTrackedById(GlobalSystemMediaTransportControlsSessionManager mgr, string requested)
     {
         if (TrackedSessions.Count == 0 || Interlocked.CompareExchange(ref sessionsDirty, 0, 0) != 0)
         {
@@ -1182,7 +1641,27 @@ internal static class Program
         }
         for (int i = 0; i < TrackedSessions.Count; i++)
         {
-            if (TrackedSessions[i].Sid == requested) return TrackedSessions[i].Session;
+            if (TrackedSessions[i].Sid == requested) return TrackedSessions[i];
+        }
+        return null;
+    }
+
+    private static TrackedSession FindTrackedBySession(GlobalSystemMediaTransportControlsSessionManager mgr, GlobalSystemMediaTransportControlsSession session)
+    {
+        if (session == null) return null;
+        if (TrackedSessions.Count == 0 || Interlocked.CompareExchange(ref sessionsDirty, 0, 0) != 0)
+        {
+            SyncTrackedSessions(mgr);
+        }
+        for (int i = 0; i < TrackedSessions.Count; i++)
+        {
+            if (ReferenceEquals(TrackedSessions[i].Session, session)) return TrackedSessions[i];
+        }
+        string appId = "";
+        try { appId = session.SourceAppUserModelId ?? ""; } catch (Exception) { appId = ""; }
+        for (int i = 0; i < TrackedSessions.Count; i++)
+        {
+            if (TrackedSessions[i].AppId == appId) return TrackedSessions[i];
         }
         return null;
     }
@@ -1258,15 +1737,18 @@ internal static class Program
             return;
         }
         string requested = GetStrArg(cmd, "sessionId") ?? "";
+        string action = GetStrArg(cmd, "action") ?? "";
         GlobalSystemMediaTransportControlsSession target = null;
+        TrackedSession tracked = null;
         if (requested.Length > 0)
         {
-            target = FindById(mgr, requested);
-            if (target == null)
+            tracked = FindTrackedById(mgr, requested);
+            if (tracked == null)
             {
                 WriteError(idRaw, "No encontre la sesion: " + requested);
                 return;
             }
+            target = tracked.Session;
         }
         else
         {
@@ -1276,9 +1758,29 @@ internal static class Program
                 WriteError(idRaw, "No hay sesion de musica activa");
                 return;
             }
+            tracked = FindTrackedBySession(mgr, target);
         }
-        string action = GetStrArg(cmd, "action") ?? "";
-        bool ok = Invoke(target, action, cmd);
+
+        bool ok;
+        if (action == "volume" || action == "mute")
+        {
+            string appId = tracked != null ? tracked.AppId : "";
+            if (appId.Length == 0)
+            {
+                try { appId = target.SourceAppUserModelId ?? ""; } catch (Exception) { appId = ""; }
+            }
+            string audioError = ApplyAudioControl(appId, action, cmd);
+            if (audioError != null)
+            {
+                WriteError(idRaw, audioError);
+                return;
+            }
+            ok = true;
+        }
+        else
+        {
+            ok = Invoke(target, action, cmd);
+        }
         if (ok)
         {
             // Despues de cambiar pista o estado, releemos propiedades en el siguiente poll y durante 1,2 s (P2-2).

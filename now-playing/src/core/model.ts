@@ -12,6 +12,8 @@ export type MediaCapabilities = {
   canSeek: boolean
   canShuffle?: boolean
   canRepeat?: boolean
+  /** true si el puente nativo puede leer y fijar el volumen de la app en el mezclador de Windows. */
+  canVolume?: boolean
 }
 
 export type MediaTimeline = {
@@ -42,6 +44,10 @@ export type MediaSession = {
   shuffleActive?: boolean | null
   /** null si la app no informa modo de repetición. */
   repeatMode?: RepeatMode | null
+  /** Volumen de la app en el mezclador de Windows (0..1), o null si no se puede leer. */
+  volume?: number | null
+  /** Estado de silencio del mezclador de Windows para la app. */
+  muted?: boolean
   /** URL de datos `data:image/...;base64,` o null cuando la app no da carátula. */
   thumbnail: string | null
 }
@@ -74,7 +80,17 @@ export type NowPlayingSnapshot = {
   updatedAt: number
 }
 
-export type ControlAction = 'toggle' | 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'shuffle' | 'repeat'
+export type ControlAction =
+  | 'toggle'
+  | 'play'
+  | 'pause'
+  | 'next'
+  | 'previous'
+  | 'seek'
+  | 'shuffle'
+  | 'repeat'
+  | 'volume'
+  | 'mute'
 
 export type ControlInput = {
   sessionId?: string | null
@@ -82,6 +98,10 @@ export type ControlInput = {
   positionSec?: number
   shuffle?: boolean
   repeatMode?: RepeatMode
+  /** 0..1 para `action: 'volume'`; un valor > 0 quita el silencio. */
+  volume?: number
+  /** Para `action: 'mute'`. */
+  muted?: boolean
 }
 
 export type ControlOutput = { ok: boolean; error?: string }

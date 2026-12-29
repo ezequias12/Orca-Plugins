@@ -337,6 +337,10 @@ export class SmtcWindowsBridge implements SmtcSource {
       if (input.positionSec != null) payload.positionSec = Math.max(0, input.positionSec)
       if (typeof input.shuffle === 'boolean') payload.shuffle = input.shuffle
       if (input.repeatMode) payload.repeatMode = input.repeatMode
+      if (typeof input.volume === 'number' && Number.isFinite(input.volume)) {
+        payload.volume = Math.min(1, Math.max(0, input.volume))
+      }
+      if (typeof input.muted === 'boolean') payload.muted = input.muted
       const answer = await this.request(payload)
       if (answer?.ok) return { ok: true }
       return { ok: false, error: string(answer?.error) || 'La app no aceptó la acción' }
@@ -1039,6 +1043,9 @@ export function toSession(raw: unknown, lookupThumbnail?: (key: string) => strin
   const rawRepeat = string(item.repeatMode).toLowerCase()
   const repeatMode: RepeatMode | null = REPEATS.has(rawRepeat) ? (rawRepeat as RepeatMode) : null
   const shuffleActive = typeof item.shuffleActive === 'boolean' ? item.shuffleActive : null
+  const numericVolume =
+    typeof item.volume === 'number' && Number.isFinite(item.volume) ? Math.min(1, Math.max(0, item.volume)) : null
+  const canVolume = item.canVolume === true && numericVolume !== null
   return {
     id: id || appId,
     appId,
@@ -1059,10 +1066,13 @@ export function toSession(raw: unknown, lookupThumbnail?: (key: string) => strin
       canPrevious: item.canPrevious === true,
       canSeek: item.canSeek === true,
       canShuffle: item.canShuffle === true,
-      canRepeat: item.canRepeat === true
+      canRepeat: item.canRepeat === true,
+      canVolume
     },
     shuffleActive,
     repeatMode,
+    volume: canVolume ? numericVolume : null,
+    muted: canVolume && item.muted === true,
     thumbnail
   }
 }

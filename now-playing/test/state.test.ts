@@ -124,6 +124,33 @@ test('snapshotRevision ignora updatedAt y lastUpdatedMs, pero ve cambios reales'
 
   const withProblem = snapshot([session('a', 'playing')], { problem: 'sin puente' })
   assert.notEqual(snapshotRevision(base), snapshotRevision(withProblem))
+
+  const withVolume = snapshot([
+    session('a', 'playing', {
+      capabilities: { canPlay: true, canPause: true, canNext: true, canPrevious: true, canSeek: true, canVolume: true },
+      volume: 0.7,
+      muted: false
+    })
+  ])
+  assert.notEqual(snapshotRevision(base), snapshotRevision(withVolume))
+
+  const louder = snapshot([
+    session('a', 'playing', {
+      capabilities: { canPlay: true, canPause: true, canNext: true, canPrevious: true, canSeek: true, canVolume: true },
+      volume: 0.9,
+      muted: false
+    })
+  ])
+  assert.notEqual(snapshotRevision(withVolume), snapshotRevision(louder))
+
+  const muted = snapshot([
+    session('a', 'playing', {
+      capabilities: { canPlay: true, canPause: true, canNext: true, canPrevious: true, canSeek: true, canVolume: true },
+      volume: 0.9,
+      muted: true
+    })
+  ])
+  assert.notEqual(snapshotRevision(louder), snapshotRevision(muted))
 })
 
 test('snapshotRevision es estable entre ticks normales de posicion', () => {

@@ -123,6 +123,18 @@ test('control usa la sesión activa y relee al instante y a los 250 ms', async (
   assert.ok(source.polls >= before + 2, `polls=${source.polls} before=${before}`)
 })
 
+test('control reenvía volumen y silencio a la sesión activa', async () => {
+  make({ liveMs: 60_000, idleMs: 60_000 })
+  source.sessions = [media('s1', 'playing')]
+  await until((snap) => snap.activeSessionId === 's1')
+  await feed!.control({ action: 'volume', volume: 0.42 })
+  await feed!.control({ action: 'mute', muted: true })
+  assert.deepEqual(source.controls, [
+    { action: 'volume', volume: 0.42, sessionId: 's1' },
+    { action: 'mute', muted: true, sessionId: 's1' }
+  ])
+})
+
 test('un control fallido no relee', async () => {
   make({ liveMs: 60_000, idleMs: 60_000 })
   source.sessions = [media('s1', 'paused')]

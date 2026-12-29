@@ -50,6 +50,8 @@ export type AppearancePrefs = {
 export type LayoutPrefs = {
   /** Qué sección se muestra detallada cuando ambas están visibles; la otra pasa a compacta. */
   focus: LayoutFocus
+  /** Fracción del alto para la música cuando `focus` es 'music' (posición del divisor). */
+  split: number
 }
 
 export type ControlCenterPrefs = {
@@ -95,7 +97,8 @@ export function defaultPrefs(): ControlCenterPrefs {
       coverBackdrop: true
     },
     layout: {
-      focus: 'system'
+      focus: 'system',
+      split: 0.6
     },
     music: {
       showInPanel: true,
@@ -206,6 +209,9 @@ export function mergePrefs(current: ControlCenterPrefs, input: unknown): Control
     const l = input.layout
     if (typeof l.focus === 'string' && VALID_FOCUSES.has(l.focus as LayoutFocus)) {
       next.layout.focus = l.focus as LayoutFocus
+    }
+    if (typeof l.split === 'number' && Number.isFinite(l.split)) {
+      next.layout.split = Math.min(0.95, Math.max(0.05, l.split))
     }
   }
 

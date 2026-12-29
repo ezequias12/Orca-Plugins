@@ -22,6 +22,9 @@ export type SystemCallbacks = {
   onDetailChange: (detail: MetricDetailId | null) => void
 }
 
+/** Mientras se arrastra el divisor alcanza con ~15 redibujos por segundo: el canvas se estira entre medio. */
+const RESIZE_REDRAW_MS = 66
+
 type HoverState = { x: number } | null
 
 export class SystemView {
@@ -35,11 +38,20 @@ export class SystemView {
   private procSort: 'cpu' | 'mem' = 'cpu'
   private readonly hoverMap = new Map<string, HoverState>()
   private readonly ro: ResizeObserver
+  private resizing = false
+  private lastResizeDraw = 0
 
   constructor(root: HTMLElement, cb: SystemCallbacks) {
     this.root = root
     this.cb = cb
-    this.ro = new ResizeObserver(() => this.redrawCanvases())
+    this.ro = new ResizeObserver(() => {
+      if (this.resizing) {
+        const now = performance.now()
+        if (now - this.lastResizeDraw < RESIZE_REDRAW_MS) return
+        this.lastResizeDraw = now
+      }
+      this.redrawCanvases()
+    })
     this.ro.observe(this.root)
     this.bindEvents()
   }
@@ -68,6 +80,12 @@ export class SystemView {
     this.canToggleSize = params.canToggleSize
     if (this.mode === 'hidden') this.detail = null
     this.render()
+  }
+
+  setResizing(on: boolean): void {
+    if (this.resizing === on) return
+    this.resizing = on
+    if (!on) this.redrawCanvases()
   }
 
   redrawCanvases(): void {

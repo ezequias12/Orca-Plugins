@@ -57,6 +57,18 @@
         <circle cx="6.5" cy="18" r="2.5" />
         <circle cx="17.5" cy="16" r="2.5" />
       </symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z" />
+        <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11" />
+      </symbol>
+      <symbol id="i-volume-low" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z" />
+        <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+      </symbol>
+      <symbol id="i-volume-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z" />
+        <path d="m16 9.5 5 5M21 9.5l-5 5" />
+      </symbol>
       <symbol id="i-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
         <path d="M16 4h4v4M4 19 20 4M20 16v4h-4M15 15l5 5M4 5l5 5" />
       </symbol>
@@ -90,6 +102,7 @@
       <div id="banner-problem" class="banner" role="status" hidden></div>
       <div id="banner-control" class="banner subtle" role="status" hidden></div>
 
+      <div id="zones" class="zones">
       <!-- ZONA 1: MÚSICA -->
       <section id="music-zone" class="music-zone" aria-label="Música">
         <div class="music-backdrop" aria-hidden="true"></div>
@@ -152,6 +165,29 @@
             <div class="m-progress-track"></div>
             <div class="m-progress-fill"></div>
             <div class="m-progress-thumb"></div>
+          </div>
+          <div class="vol-row mc-vol" data-vol-row hidden>
+            <button type="button" class="icon-btn vol-btn" data-vol-mute data-level="high" aria-label="Silenciar" title="Silenciar">
+              <svg class="ico vol-ic vol-ic-high"><use href="#i-volume" /></svg>
+              <svg class="ico vol-ic vol-ic-low"><use href="#i-volume-low" /></svg>
+              <svg class="ico vol-ic vol-ic-off"><use href="#i-volume-mute" /></svg>
+            </button>
+            <div class="vol-pop">
+              <div
+                class="vol-slider"
+                role="slider"
+                tabindex="0"
+                aria-label="Volumen de la app"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-valuetext="0%"
+              >
+                <div class="vol-track"></div>
+                <div class="vol-fill"></div>
+                <div class="vol-thumb"></div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -221,6 +257,29 @@
               </button>
             </div>
 
+            <div class="vol-row md-vol" data-vol-row hidden>
+              <button type="button" class="icon-btn vol-btn" data-vol-mute data-level="high" aria-label="Silenciar" title="Silenciar">
+                <svg class="ico vol-ic vol-ic-high"><use href="#i-volume" /></svg>
+                <svg class="ico vol-ic vol-ic-low"><use href="#i-volume-low" /></svg>
+                <svg class="ico vol-ic vol-ic-off"><use href="#i-volume-mute" /></svg>
+              </button>
+              <div
+                class="vol-slider"
+                role="slider"
+                tabindex="0"
+                aria-label="Volumen de la app"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-valuetext="0%"
+              >
+                <div class="vol-track"></div>
+                <div class="vol-fill"></div>
+                <div class="vol-thumb"></div>
+              </div>
+              <span class="vol-pct num" aria-hidden="true">0%</span>
+            </div>
+
             <div id="md-sessions" class="seg-group sessions-seg" role="group" aria-label="Sesión activa" hidden></div>
           </div>
 
@@ -252,6 +311,21 @@
           </div>
         </div>
       </section>
+
+      <!-- Divisor arrastrable: reparte el alto entre música y sistema -->
+      <div
+        id="splitter"
+        class="splitter"
+        role="separator"
+        tabindex="0"
+        aria-orientation="horizontal"
+        aria-label="Repartir espacio entre música y sistema"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        title="Arrastrar para repartir el espacio · doble clic para restablecer"
+        hidden
+      ></div>
 
       <!-- ZONA 2: SISTEMA -->
       <section id="system-zone" class="system-zone" aria-label="Monitor de sistema">
@@ -422,6 +496,8 @@
           </div>
         </div>
       </section>
+
+      </div>
 
       <!-- Estado vacío cuando se ocultan música y sistema -->
       <section id="empty-all" class="empty-all" hidden>

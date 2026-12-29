@@ -19,7 +19,18 @@ import { SystemFeed, type SystemFeedOptions } from './system/feed.ts'
 
 const MUSIC_BAR_ID = 'now-playing-bar'
 const SYSTEM_BAR_ID = 'system-bar'
-const ACTIONS: ReadonlySet<string> = new Set(['toggle', 'play', 'pause', 'next', 'previous', 'seek', 'shuffle', 'repeat'])
+const ACTIONS: ReadonlySet<string> = new Set([
+  'toggle',
+  'play',
+  'pause',
+  'next',
+  'previous',
+  'seek',
+  'shuffle',
+  'repeat',
+  'volume',
+  'mute'
+])
 const REPEATS: ReadonlySet<string> = new Set(['none', 'list', 'track'])
 
 let bridge: SmtcWindowsBridge | undefined
@@ -236,5 +247,9 @@ export function parseControl(input: unknown): ControlInput {
   if (typeof raw.repeatMode === 'string' && REPEATS.has(raw.repeatMode)) {
     control.repeatMode = raw.repeatMode as RepeatMode
   }
+  if (typeof raw.volume === 'number' && Number.isFinite(raw.volume)) {
+    control.volume = Math.min(1, Math.max(0, raw.volume))
+  }
+  if (typeof raw.muted === 'boolean') control.muted = raw.muted
   return control
 }
